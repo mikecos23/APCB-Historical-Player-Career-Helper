@@ -1,0 +1,6656 @@
+﻿$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,System.IO.Compression.FileSystem,System.Web.Extensions
+$history = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
+function Read-Entry($name) {
+    $reader = [IO.StreamReader]::new($history.GetEntry($name).Open())
+    try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+$json = [Web.Script.Serialization.JavaScriptSerializer]::new()
+$json.MaxJsonLength = 100000000
+$script:warHints196=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'war-hints.json')))
+$script:nickDb=@{}
+try {
+    $data14=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'nicknames.json')))
+    if ($data14 -is [Collections.IDictionary]) { $script:nickDb=$data14 }
+} catch { Write-Warning 'Nickname data unavailable' }
+$script:nickOverrides=@{}
+try {
+    foreach ($override14 in (Import-Csv -LiteralPath (Join-Path $PSScriptRoot 'nickname-overrides.csv') -Encoding UTF8 -ErrorAction Stop)) {
+        $pid14=([string]$override14.PlayerID).Trim()
+        $list14=([string]$override14.Nicknames).Trim()
+        if ($pid14 -and $list14) {
+            $script:nickOverrides[$pid14]=@($list14 -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -ne '-' })
+        }
+    }
+} catch { Write-Warning 'Nickname overrides unavailable' }
+$jerseys = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'uniforms.json')))
+$seriesWinners = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'world-series.json')))
+$teamNames = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'teams.json')))
+$index = $json.DeserializeObject((Read-Entry 'index'))
+$script:sharedNames195=$json.DeserializeObject((Read-Entry 'shared-names'))
+$script:givenNameGroups=@('bob bobby rob robbie robert','bill billy will willie william','jim jimmy james','tom tommy thomas','joe joey joseph','mike mikey michael','rick ricky dick rich richie richard','dan danny daniel','ed eddie edward','steve steven stephen','tony anthony','chuck charlie charles','frank frankie francis','dave davy david','al alex alexander','ben benny benjamin','sam sammy samuel','ken kenny kenneth','don donnie donald','ron ronnie ronald','ted teddy theodore','andy andrew','jack john johnny')
+$script:themePath19=Join-Path $env:LOCALAPPDATA 'APC Career Card\appearance.txt'
+$script:eras192=@{}
+try {
+    $script:eras192=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'team-themes.json')))
+} catch { $script:eras192=@{} }
+$script:era192=$null
+function Find-ClubEra192([string]$code192,[int]$year192,[string]$city192) {
+    if (!$code192 -or !$city192 -or !$script:eras192) { return }
+    $key192=Get-TeamCode $code192
+    if ($code192 -eq 'LA') { $key192='LAN' }
+    foreach ($entry192 in $script:eras192[$key192]) {
+        if ($entry192 -and $year192 -ge $entry192.start -and $year192 -le $entry192.end -and
+            ($city192 -replace '\s*\([AN]\)$','') -eq $entry192.city -and
+            $entry192.primary -match '^[0-9a-f]{6}$' -and $entry192.accent -match '^[0-9a-f]{6}$') { return $entry192 }
+    }
+}
+$script:themeKeys193=@('TeamLight','TeamDark','Classic','Dark')
+$script:appearance191='TeamLight' 
+try {
+    $pref191=[IO.File]::ReadAllText($script:themePath19).Trim()
+    if ($pref191 -in $script:themeKeys193) { $script:appearance191=($script:themeKeys193 -eq $pref191)[0] }
+} catch {}
+$script:dark19=$script:appearance191 -in 'Dark','TeamDark'
+function Mix-Club191([Drawing.Color]$base191,[Drawing.Color]$tint191,[double]$amount191) {
+    $remain191=1.0-$amount191
+    [Drawing.Color]::FromArgb([int]($base191.R*$remain191+$tint191.R*$amount191),[int]($base191.G*$remain191+$tint191.G*$amount191),[int]($base191.B*$remain191+$tint191.B*$amount191))
+}
+function Get-ClubInk191([Drawing.Color]$color191) {
+    $sum191=0.0
+    $weight191=@(0.2126,0.7152,0.0722)
+    $channel191=@($color191.R,$color191.G,$color191.B)
+    for ($j191=0;$j191 -lt 3;$j191++) {
+        $v191=$channel191[$j191]/255.0
+        if ($v191 -le 0.04045) { $v191/=12.92 }
+        else { $v191=[Math]::Pow(($v191+0.055)/1.055,2.4) }
+        $sum191+=$weight191[$j191]*$v191
+    }
+    if ($sum191 -gt 0.179) { return [Drawing.Color]::Black }
+    return [Drawing.Color]::White
+}
+function Get-ClubPalette191([bool]$night193) {
+    $primary191=$status.BackColor
+    $accent191=if ($live.Tag -is [Drawing.Color]) { $live.Tag } else { [Drawing.Color]::FromArgb(118,149,175) }
+    if ($script:era192) {
+        $primary191=[Drawing.ColorTranslator]::FromHtml('#'+$script:era192.primary)
+        $accent191=[Drawing.ColorTranslator]::FromHtml('#'+$script:era192.accent)
+    }
+    $white191=[Drawing.Color]::White
+    $ink191=Get-ClubInk191 $primary191
+    $deep191=Mix-Club191 $primary191 ([Drawing.Color]::FromArgb(12,21,34)) 0.68
+    $trim191=Mix-Club191 $accent191 $deep191 0.28
+    if ($night193) {
+        $base193=[Drawing.Color]::FromArgb(19,26,36)
+        $paper193=[Drawing.Color]::FromArgb(240,245,252)
+        $tint193=Mix-Club191 $base193 $primary191 0.15
+        $edge193=Mix-Club191 $base193 $accent191 0.14
+        $total193=Mix-Club191 $tint193 $accent191 0.09
+        $soft193=Mix-Club191 $paper193 $accent191 0.10
+        return @{
+            Active=$primary191
+            Columns=$primary191
+            ClubInk=$ink191
+            Accent=$accent191
+            AccentInk=(Get-ClubInk191 $accent191)
+            Identity=$tint193
+            IdentityInk=$paper193
+            Stripe=(Mix-Club191 ([Drawing.Color]::FromArgb(30,39,51)) $primary191 0.07)
+            Line=(Mix-Club191 ([Drawing.Color]::FromArgb(54,68,83)) $accent191 0.10)
+            Border=(Mix-Club191 ([Drawing.Color]::FromArgb(83,100,119)) $accent191 0.18)
+            Career=$total193
+            TotalInk=$paper193
+            Highlight=$edge193
+            Gold=$soft193
+            History=$tint193
+            HistoryInk=$paper193
+            SeasonHonors=$edge193
+            Mint=$soft193
+            Honors=(Mix-Club191 $base193 $accent191 0.06)
+            Numbers=$tint193
+            NumberInk=$paper193
+            Tools=$tint193
+            ToolBar=$tint193
+            ToolInk=$soft193
+            Hover=$edge193
+            Pressed=$total193
+            Inactive=$paper193
+            Focus=$total193
+            Info=$tint193
+            Projected=$tint193
+        }
+    }
+    @{
+        Active=$primary191
+        Columns=$primary191
+        ClubInk=$ink191
+        Accent=$accent191
+        AccentInk=(Get-ClubInk191 $accent191)
+        Identity=(Mix-Club191 $white191 $primary191 0.13)
+        IdentityInk=$deep191
+        Stripe=(Mix-Club191 $white191 $deep191 0.045)
+        Line=(Mix-Club191 $white191 $deep191 0.19)
+        Border=(Mix-Club191 $white191 $deep191 0.42)
+        Career=(Mix-Club191 $white191 $deep191 0.21)
+        TotalInk=$deep191
+        Highlight=(Mix-Club191 $white191 $trim191 0.15)
+        Gold=$deep191
+        History=(Mix-Club191 $white191 $primary191 0.11)
+        HistoryInk=$deep191
+        SeasonHonors=(Mix-Club191 $white191 $trim191 0.19)
+        Mint=$deep191
+        Honors=(Mix-Club191 $white191 $trim191 0.09)
+        Numbers=(Mix-Club191 $white191 $deep191 0.06)
+        NumberInk=$deep191
+        Tools=(Mix-Club191 $white191 $deep191 0.07)
+        ToolBar=(Mix-Club191 $white191 $deep191 0.08)
+        ToolInk=$deep191
+        Hover=(Mix-Club191 $white191 $trim191 0.17)
+        Pressed=(Mix-Club191 $white191 $deep191 0.18)
+        Inactive=$deep191
+        Focus=(Mix-Club191 $white191 $trim191 0.24)
+        Info=(Mix-Club191 $white191 $deep191 0.10)
+        Projected=(Mix-Club191 $white191 $primary191 0.08)
+    }
+}
+function Sync-Club191 {
+    if ($script:appearance191 -notin 'TeamLight','TeamDark') { return }
+    $club191=Get-ClubPalette191 $script:dark19
+    foreach ($property191 in $club191.Keys) { $script:theme19[$property191]=$club191[$property191] }
+    Set-CardColors19
+}
+function Set-Palette19([bool]$night19) {
+    $script:dark19=$night19
+    $script:theme19=if ($night19) {
+        @{
+            Canvas=[Drawing.ColorTranslator]::FromHtml('#141B24')
+            Line=[Drawing.ColorTranslator]::FromHtml('#344354')
+            Columns=[Drawing.ColorTranslator]::FromHtml('#293A4D')
+            Stripe=[Drawing.ColorTranslator]::FromHtml('#1C2734')
+            Honors=[Drawing.ColorTranslator]::FromHtml('#203632')
+            SeasonHonors=[Drawing.ColorTranslator]::FromHtml('#203632')
+            Tools=[Drawing.ColorTranslator]::FromHtml('#222F40')
+            ToolBar=[Drawing.ColorTranslator]::FromHtml('#222F40')
+            Numbers=[Drawing.ColorTranslator]::FromHtml('#222F40')
+            Border=[Drawing.ColorTranslator]::FromHtml('#526679')
+            Current=[Drawing.ColorTranslator]::FromHtml('#204972')
+            Replay=[Drawing.ColorTranslator]::FromHtml('#164436')
+            Marked=[Drawing.ColorTranslator]::FromHtml('#724D10')
+            Text=[Drawing.ColorTranslator]::FromHtml('#EAF0F8')
+            Story=[Drawing.ColorTranslator]::FromHtml('#EAF0F8')
+            Info=[Drawing.ColorTranslator]::FromHtml('#20394F')
+            BlueInk=[Drawing.ColorTranslator]::FromHtml('#CDE6FF')
+            NumberInk=[Drawing.ColorTranslator]::FromHtml('#CDE6FF')
+            Highlight=[Drawing.ColorTranslator]::FromHtml('#3B3321')
+            HighlightInk=[Drawing.ColorTranslator]::FromHtml('#FFF1CB')
+            History=[Drawing.ColorTranslator]::FromHtml('#203753')
+            HistoryInk=[Drawing.ColorTranslator]::FromHtml('#D7EAFF')
+            ToolInk=[Drawing.ColorTranslator]::FromHtml('#D4E9FF')
+            Focus=[Drawing.ColorTranslator]::FromHtml('#395977')
+            Identity=[Drawing.ColorTranslator]::FromHtml('#22354A')
+            IdentityInk=[Drawing.ColorTranslator]::FromHtml('#E6F1FF')
+            Gold=[Drawing.ColorTranslator]::FromHtml('#FFD783')
+            Mint=[Drawing.ColorTranslator]::FromHtml('#B5F5D8')
+            Rank=[Drawing.ColorTranslator]::FromHtml('#F7E7C5')
+            Active=[Drawing.ColorTranslator]::FromHtml('#21669D')
+            Inactive=[Drawing.ColorTranslator]::FromHtml('#DCE8F5')
+            Hover=[Drawing.ColorTranslator]::FromHtml('#31465D')
+            Pressed=[Drawing.ColorTranslator]::FromHtml('#3C536D')
+            Subtotal=[Drawing.ColorTranslator]::FromHtml('#26384B')
+            Career=[Drawing.ColorTranslator]::FromHtml('#24504D')
+            SplitYear=[Drawing.ColorTranslator]::FromHtml('#56417B')
+            Split=[Drawing.ColorTranslator]::FromHtml('#403355')
+            TotalInk=[Drawing.ColorTranslator]::FromHtml('#F1FFFB')
+        }
+    } else {
+        @{
+            Canvas=[Drawing.Color]::White
+            Line=[Drawing.Color]::Gainsboro
+            Columns=[Drawing.Color]::FromArgb(232,239,242)
+            Stripe=[Drawing.Color]::FromArgb(247,249,250)
+            Honors=[Drawing.Color]::FromArgb(237,244,240)
+            SeasonHonors=[Drawing.Color]::FromArgb(224,239,231)
+            Tools=[Drawing.Color]::FromArgb(239,243,247)
+            ToolBar=[Drawing.Color]::FromArgb(236,242,248)
+            Numbers=[Drawing.Color]::FromArgb(247,249,252)
+            Border=[Drawing.Color]::FromArgb(168,187,191)
+            Current=[Drawing.Color]::FromArgb(207,230,251)
+            Replay=[Drawing.Color]::FromArgb(223,243,231)
+            Marked=[Drawing.Color]::FromArgb(255,226,158)
+            Text=[Drawing.Color]::FromArgb(28,37,33)
+            Story=[Drawing.Color]::FromArgb(36,45,55)
+            Info=[Drawing.ColorTranslator]::FromHtml('#E6F2FC')
+            BlueInk=[Drawing.ColorTranslator]::FromHtml('#143650')
+            NumberInk=[Drawing.Color]::FromArgb(20,54,80)
+            Highlight=[Drawing.Color]::FromArgb(248,244,226)
+            HighlightInk=[Drawing.Color]::FromArgb(35,45,52)
+            History=[Drawing.Color]::FromArgb(233,241,248)
+            HistoryInk=[Drawing.Color]::FromArgb(23,54,85)
+            ToolInk=[Drawing.Color]::FromArgb(22,54,91)
+            Focus=[Drawing.Color]::FromArgb(196,222,245)
+            Identity=[Drawing.Color]::FromArgb(233,241,250)
+            IdentityInk=[Drawing.Color]::FromArgb(16,44,79)
+            Gold=[Drawing.Color]::FromArgb(107,72,12)
+            Mint=[Drawing.Color]::FromArgb(16,67,54)
+            Rank=[Drawing.Color]::FromArgb(55,51,39)
+            Active=[Drawing.Color]::FromArgb(22,54,91)
+            Inactive=[Drawing.Color]::FromArgb(28,48,68)
+            Hover=[Drawing.Color]::FromArgb(225,235,245)
+            Pressed=[Drawing.Color]::FromArgb(206,222,238)
+            Subtotal=[Drawing.Color]::FromArgb(237,242,247)
+            Career=[Drawing.Color]::FromArgb(222,235,231)
+            SplitYear=[Drawing.Color]::FromArgb(210,197,236)
+            Split=[Drawing.Color]::FromArgb(236,229,247)
+            TotalInk=[Drawing.Color]::FromArgb(17,48,48)
+        }
+    }
+}
+$script:replayMap19=@{
+    '#FFFFFF'='#223041'
+    '#184C41'='#165248'
+    '#EDF4FA'='#243E58'
+    '#FCF6E8'='#403522'
+    '#F1F2F3'='#293441'
+    '#334155'='#C5D7EA'
+    '#193D59'='#D1E9FF'
+    '#534427'='#FFE4AA'
+    '#394551'='#E2E9F2'
+    '#EFF1F4'='#2E3946'
+    '#E8F1F9'='#233F5A'
+    '#E3F3EC'='#204638'
+    '#FFF0CC'='#564421'
+    '#DDECFB'='#204972'
+    '#DAF1E5'='#164436'
+    '#A4E0BE'='#175C42'
+    '#CDEEDB'='#164832'
+    '#E4F4EB'='#1F382F'
+    '#07472F'='#C1FADD'
+    '#FFB9B4'='#73303D'
+    '#FFDBD6'='#562C35'
+    '#FBEAE7'='#402930'
+    '#7D201F'='#FFD7D4'
+}
+function Get-ReplayColor19([string]$hex19) {
+    if ($script:appearance191 -in 'TeamLight','TeamDark' -and $script:theme19.ContainsKey('ClubInk')) {
+        if ($hex19 -eq '#184C41') { return $script:theme19.Active }
+        if ($hex19 -eq '#EDF4FA') { return $script:theme19.Projected }
+    }
+    if ($script:dark19 -and $script:replayMap19.ContainsKey($hex19)) { $hex19=$script:replayMap19[$hex19] }
+    [Drawing.ColorTranslator]::FromHtml($hex19)
+}
+Set-Palette19 $script:dark19
+$form = New-Object Windows.Forms.Form
+$form.AutoScaleMode = 'None'
+$form.Text = 'APCB Historical Player Career Helper 2.1.0'
+$screen = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
+$form.StartPosition = 'Manual'
+$form.Width = [int]($screen.Width * 0.88)
+$form.Height = [int]($screen.Height * 0.82)
+$form.Left = $screen.Left + [int](($screen.Width - $form.Width) / 2)
+$form.Top = $screen.Top + [int](($screen.Height - $form.Height) / 2)
+$fontPixels = [single][Math]::Max(20, [Math]::Round($screen.Height / 95))
+$tableFont = [Drawing.Font]::new('Arial', $fontPixels, [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
+$headingFont = [Drawing.Font]::new('Arial', [single]($fontPixels * 1.0), [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)
+$status = New-Object Windows.Forms.Label
+$status.Dock = 'Top'
+$status.Font = [Drawing.Font]::new('Arial', [single]($fontPixels * 1.55), [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)
+$status.Height = $status.Font.Height + 18
+$status.TextAlign = 'MiddleLeft'
+$status.Text = 'Open a player card in APC'
+if (!('CareerNavigation' -as [type])) {
+Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+// Paint column edges without mutating theme or variance backgrounds.
+// Fit the opaque artwork inside the original slot. Cache only the current image.
+public sealed class HeaderAward217 : PictureBox {
+    private System.Drawing.Image last217;
+    private Rectangle source217;
+    protected override void OnPaint(PaintEventArgs e) {
+        Bitmap b=Image as Bitmap;
+        if(b==null || Width<10 || Height<10){base.OnPaint(e);return;}
+        if(last217!=b){
+            int l=b.Width,r=-1,t=b.Height,bt=-1;
+            for(int y=0;y<b.Height;y++)for(int x=0;x<b.Width;x++){
+                if(b.GetPixel(x,y).A<32)continue;
+                l=Math.Min(l,x);r=Math.Max(r,x);t=Math.Min(t,y);bt=Math.Max(bt,y);
+            }
+            source217=r<0?new Rectangle(0,0,b.Width,b.Height):Rectangle.FromLTRB(l,t,r+1,bt+1);
+            last217=b;
+        }
+        Rectangle s=source217;
+        int side=Math.Min(Width,Height);
+        double scale=Math.Min((side-2.0)/Math.Max(s.Width,s.Height),1.19*side/Math.Max(b.Width,b.Height));
+        int w=Math.Max(1,(int)Math.Round(s.Width*scale)),h=Math.Max(1,(int)Math.Round(s.Height*scale));
+        Rectangle dest=new Rectangle((Width-w)/2,(Height-h)/2,w,h);
+        Graphics g=e.Graphics;
+        var state=g.Save();
+        try{
+            g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            Color bg=Parent==null?BackColor:Parent.BackColor;
+            if(bg.R*3+bg.G*6+bg.B<1300){
+                using(var ia=new System.Drawing.Imaging.ImageAttributes()){
+                    var cm=new System.Drawing.Imaging.ColorMatrix();
+                    cm.Matrix40=cm.Matrix41=cm.Matrix42=1f;
+                    cm.Matrix33=0.62f;
+                    ia.SetColorMatrix(cm);
+                    for(int i=0;i<4;i++){
+                        Rectangle edge=dest;
+                        edge.Offset(i==0?-1:i==1?1:0,i==2?-1:i==3?1:0);
+                        g.DrawImage(b,edge,s.X,s.Y,s.Width,s.Height,GraphicsUnit.Pixel,ia);
+                    }
+                }
+            }
+            g.DrawImage(b,dest,s,GraphicsUnit.Pixel);
+        }finally{g.Restore(state);}
+    }
+}
+public sealed class InfoSurface202 : Panel {
+    public InfoSurface202(){DoubleBuffered=true; ResizeRedraw=true;}
+    protected override void OnPaintBackground(PaintEventArgs e){
+        int w=Width-1,h=Height-1;
+        if(w<18 || h<18 || Parent==null){base.OnPaintBackground(e);return;}
+        Graphics g=e.Graphics;
+        var state=g.Save();
+        try{
+            using(var b=new SolidBrush(Parent.BackColor)) g.FillRectangle(b,ClientRectangle);
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using(var p=new System.Drawing.Drawing2D.GraphicsPath()){
+                const int d=16;
+                p.AddArc(0,0,d,d,180,90); p.AddArc(w-d,0,d,d,270,90);
+                p.AddArc(w-d,h-d,d,d,0,90); p.AddArc(0,h-d,d,d,90,90);
+                p.CloseFigure();
+                using(var b=new SolidBrush(BackColor)) g.FillPath(b,p);
+                using(var edge=new Pen(Color.FromArgb(38,ForeColor))) g.DrawPath(edge,p);
+            }
+        }finally{g.Restore(state);}
+    }
+}
+public sealed class InfoTitle202 : Label {
+    public Color Accent217 {get;set;}
+    protected override void OnPaint(PaintEventArgs e){
+        base.OnPaint(e);
+        if(Width<32 || Height<12)return;
+        int inset=Padding.Left/2;
+        using(var brush=new SolidBrush(Accent217.IsEmpty?ForeColor:Accent217))
+            e.Graphics.FillRectangle(brush,inset,3,Math.Max(3,Font.Height/5),Height-12);
+        using(var line=new Pen(Color.FromArgb(53,ForeColor)))
+            e.Graphics.DrawLine(line,inset,Height-5,Width-inset,Height-5);
+    }
+}
+public sealed class InfoMetric202 : Label {
+    public bool Divider {get;set;}
+    protected override void OnPaint(PaintEventArgs e){
+        base.OnPaint(e);
+        if(Divider && Height>0)
+            using(var pen=new Pen(Color.FromArgb(44,ForeColor)))
+                e.Graphics.DrawLine(pen,0,0,0,Height-1);
+    }
+}
+public sealed class ClubBanner20 : Panel {
+    public Color Paper {get;set;}
+    public ClubBanner20() { DoubleBuffered=true; ResizeRedraw=true; Paper=SystemColors.Window; }
+    protected override void OnPaintBackground(PaintEventArgs e) {
+        Graphics g=e.Graphics;
+        int w=ClientSize.Width-1,h=ClientSize.Height-1;
+        if(w<16 || h<16){base.OnPaintBackground(e);return;}
+        int d=Math.Min(Math.Min(w,h),Math.Max(12,Padding.Top*4));
+        var state=g.Save();
+        try {
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using(var paper=new SolidBrush(Paper)) g.FillRectangle(paper,ClientRectangle);
+            using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
+                path.AddArc(0,0,d,d,180,90);
+                path.AddArc(w-d,0,d,d,270,90);
+                path.AddArc(w-d,h-d,d,d,0,90);
+                path.AddArc(0,h-d,d,d,90,90);
+                path.CloseFigure();
+                using(var fill=new SolidBrush(BackColor)) g.FillPath(fill,path);
+                g.SetClip(path,System.Drawing.Drawing2D.CombineMode.Intersect);
+                int step=Math.Max(9,h/7);
+                using(var pen=new Pen(Color.FromArgb(18,ForeColor),Math.Max(1f,h/75f)))
+                    for(int x=w*2/3;x<w;x+=step) g.DrawLine(pen,x,h,x+h/2,0);
+                using(var trim=new Pen(Color.FromArgb(55,ForeColor),Math.Max(2f,h/32f)))
+                    g.DrawLine(trim,0,h,w,h);
+            }
+        } finally {g.Restore(state);}
+    }
+    public static void Ring(Graphics g,Rectangle bounds,Color color){
+        int pad=Math.Max(1,bounds.Height/24);
+        bounds.Inflate(pad,pad);
+        using(var p=new Pen(Color.FromArgb(150,color),Math.Max(1f,bounds.Height/50f))) g.DrawEllipse(p,bounds);
+    }
+}
+public static class Navigation219 {
+    public static void Tab(Button b){
+        b.Paint+=delegate(object sender, PaintEventArgs e){
+            if(b.Parent==null || b.Width<16 || b.Height<12)return;
+            int w=b.Width,h=b.Height,d=Math.Min(16,h/2);
+            var state=e.Graphics.Save();
+            try {
+                e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
+                    path.AddRectangle(new Rectangle(-1,-1,w+2,h+2));
+                    path.StartFigure();
+                    path.AddArc(0,0,d,d,180,90);
+                    path.AddArc(w-d,0,d,d,270,90);
+                    path.AddArc(w-d,h-d,d,d,0,90);
+                    path.AddArc(0,h-d,d,d,90,90);
+                    path.CloseFigure();
+                    using(var bg=new SolidBrush(b.Parent.BackColor))e.Graphics.FillPath(bg,path);
+                }
+                if(b.BackColor.ToArgb()!=b.Parent.BackColor.ToArgb()){
+                    using(var bar=new SolidBrush(Color.FromArgb(175,b.ForeColor)))
+                        e.Graphics.FillRectangle(bar,w/4,h-3,w/2,2);
+                }
+            } finally {e.Graphics.Restore(state);}
+        };
+    }
+    public static void Divider(Button b){
+        b.Paint+=delegate(object sender, PaintEventArgs e){
+            using(var pen=new Pen(Color.FromArgb(62,b.ForeColor)))
+                e.Graphics.DrawLine(pen,0,b.Height/5,0,b.Height*4/5);
+        };
+    }
+}
+public sealed class CardNavigation17 : FlowLayoutPanel {
+    public Control FirstTool {get;set;}
+    protected override void OnLayout(LayoutEventArgs e) {
+        base.OnLayout(e);
+        if (FirstTool == null || FirstTool.Parent != this || !FirstTool.Visible) return;
+        int start = Controls.GetChildIndex(FirstTool);
+        int right = 0;
+        // Preserve native wrapping on smaller windows.
+        for (int i=0; i<Controls.Count; i++) {
+            Control c=Controls[i];
+            if (!c.Visible) continue;
+            if (c.Bottom <= FirstTool.Top || c.Top >= FirstTool.Bottom) return;
+            right=Math.Max(right,c.Right+c.Margin.Right);
+        }
+        int space=ClientSize.Width-Padding.Right-right;
+        if (space<=0) return;
+        for (int i=Controls.Count-1;i>=start;i--) {
+            Control c=Controls[i];
+            if (c.Visible) c.Left+=space;
+        }
+    }
+}
+public sealed class ReplayBoard204 : TableLayoutPanel {
+    public bool Pitching { get; set; }
+    public int Gutter { get; set; }
+    public Font HeadingFont {get;set;}
+    static readonly int[] bat={1,4,3,4,2,2}, pitch={1,2,3,3,2,4};
+    static readonly string[] hitters={"BATTING","SLASH LINE","RUN PRODUCTION","HITS & AT-BATS","BB & K","STEALS"};
+    static readonly string[] pitchers={"PITCHING","IP & ER","DECISIONS & SAVES","ERA, BB & K","BAA & WHIP","PER 9 INNINGS"};
+    public ReplayBoard204(){DoubleBuffered=true; ResizeRedraw=true;}
+    protected override void OnPaint(PaintEventArgs e){
+        base.OnPaint(e);
+        if(HeadingFont==null || Padding.Top<4 || !e.ClipRectangle.IntersectsWith(new Rectangle(0,0,Width,Padding.Top)))return;
+        int[] widths=GetColumnWidths(), counts=Pitching?pitch:bat;
+        string[] titles=Pitching?pitchers:hitters;
+        if(widths.Length<(Pitching?15:16)) return;
+        int x=0,c=0;
+        for(int i=0;i<counts.Length;i++){
+            int start=x+(i==0?0:Gutter);
+            for(int j=0;j<counts[i];j++)x+=widths[c++];
+            if(x<=start)continue;
+            Rectangle box=new Rectangle(start,0,x-start,Padding.Top);
+            using(var b=new SolidBrush(ForeColor))e.Graphics.FillRectangle(b,box);
+            using(var b=new System.Drawing.Drawing2D.LinearGradientBrush(box,Color.FromArgb(i==0?16:32,Color.White),Color.FromArgb(5,Color.White),System.Drawing.Drawing2D.LinearGradientMode.Vertical))e.Graphics.FillRectangle(b,box);
+            // Measure and draw with the same pixel font and graphics context.
+            using(var fmt=new StringFormat(StringFormat.GenericTypographic)){
+                fmt.FormatFlags |= StringFormatFlags.NoWrap;
+                fmt.Alignment=StringAlignment.Center;
+                fmt.LineAlignment=StringAlignment.Center;
+                SizeF extent=e.Graphics.MeasureString(titles[i],HeadingFont,32767,fmt);
+                float fit=Math.Min(1f,Math.Min((box.Width-6f)/Math.Max(1f,extent.Width),
+                                               (box.Height-2f)/Math.Max(1f,extent.Height)));
+                if(fit<=0)continue;
+                using(var face=new Font(HeadingFont.FontFamily,Math.Max(1f,HeadingFont.Size*fit),
+                                        HeadingFont.Style,GraphicsUnit.Pixel)){
+                    e.Graphics.DrawString(titles[i],face,Brushes.White,new RectangleF(box.X,box.Y,box.Width,box.Height),fmt);
+                }
+            }
+        }
+    }
+}
+public sealed class ReplayCell15 : Label {
+    bool traced;
+    public bool VarianceRow {get;set;}
+    public Color Neutral {get;set;}
+    protected override void OnPaintBackground(PaintEventArgs e){
+        if(!VarianceRow || Neutral.IsEmpty || BackColor.ToArgb()==Neutral.ToArgb() || Width<16 || Height<12){
+            base.OnPaintBackground(e); return;
+        }
+        Graphics g=e.Graphics;
+        var state=g.Save();
+        try{
+            using(var bg=new SolidBrush(Neutral))g.FillRectangle(bg,ClientRectangle);
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int d=Math.Min(12,Height-4);
+            using(var p=new System.Drawing.Drawing2D.GraphicsPath()){
+                p.AddArc(3,2,d,d,180,90);p.AddArc(Width-3-d,2,d,d,270,90);
+                p.AddArc(Width-3-d,Height-2-d,d,d,0,90);p.AddArc(3,Height-2-d,d,d,90,90);
+                p.CloseFigure();
+                using(var b=new SolidBrush(BackColor))g.FillPath(b,p);
+                using(var pen=new Pen(Color.FromArgb(55,ForeColor)))g.DrawPath(pen,p);
+            }
+        } finally {g.Restore(state);}
+    }
+    public ReplayCell15() { DoubleBuffered = true; }
+    void TraceColumn(bool active) {
+        TableLayoutPanel panel = Parent as TableLayoutPanel;
+        if (panel == null) return;
+        int column = panel.GetColumn(this);
+        if (column < 1) return;
+        for (int i=0; i<panel.RowCount; i++) {
+            ReplayCell15 cell = panel.GetControlFromPosition(column,i) as ReplayCell15;
+            if (cell == null || cell.traced == active) continue;
+            cell.traced = active;
+            cell.Invalidate();
+        }
+    }
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); TraceColumn(true); }
+    protected override void OnMouseLeave(EventArgs e) { TraceColumn(false); base.OnMouseLeave(e); }
+    protected override void OnVisibleChanged(EventArgs e) {
+        if (!Visible) traced=false;
+        base.OnVisibleChanged(e);
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        if (!traced || Width<6 || Height<4) return;
+        Color edge = BackColor.GetBrightness()<0.52f ? Color.FromArgb(255,209,91) : Color.FromArgb(26,89,145);
+        using (SolidBrush brush = new SolidBrush(edge)) {
+            e.Graphics.FillRectangle(brush,0,0,3,Height);
+            e.Graphics.FillRectangle(brush,Width-3,0,3,Height);
+            TableLayoutPanel panel = Parent as TableLayoutPanel;
+            if (panel != null && panel.GetRow(this)==0) e.Graphics.FillRectangle(brush,0,0,Width,2);
+            if (panel != null && panel.GetRow(this)==4) e.Graphics.FillRectangle(brush,0,Height-2,Width,2);
+        }
+    }
+}
+public sealed class AppearancePicker192 : ComboBox {
+    public AppearancePicker192() {
+        DropDownStyle=ComboBoxStyle.DropDownList;
+        DrawMode=DrawMode.OwnerDrawFixed;
+    }
+    protected override void OnDrawItem(DrawItemEventArgs e) {
+        if(e.Index<0 || e.Index>=Items.Count) return;
+        e.DrawBackground();
+        Rectangle r=e.Bounds; r.X+=7; r.Width=Math.Max(1,r.Width-12);
+        TextRenderer.DrawText(e.Graphics,GetItemText(Items[e.Index]),Font,r,e.ForeColor,
+            TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+        e.DrawFocusRectangle();
+    }
+}
+public static class ClubTrim192 {
+    public static void Paint(Graphics g, int w, int h, Color main, Color accent, string style) {
+        if(w<1 || h<12) return;
+        int step=Math.Max(10,Math.Min(20,h/3));
+        if(style=="pins") {
+            using(Pen p=new Pen(Color.FromArgb(24,main))) {
+                for(int x=step/2;x<w;x+=step) g.DrawLine(p,x,0,x,h-4);
+            }
+        }
+        Color[] bands=style=="rainbow"?new Color[]{Color.FromArgb(255,196,30),Color.FromArgb(255,135,26),Color.FromArgb(225,56,30)}:
+            style=="sun"?new Color[]{accent,Color.FromArgb(232,94,24),main}:new Color[]{main,accent};
+        int thick=Math.Max(1,Math.Min(2,h/24));
+        for(int i=0;i<bands.Length;i++)
+            using(SolidBrush b=new SolidBrush(bands[i])) g.FillRectangle(b,0,h-(bands.Length-i)*thick,w,thick);
+    }
+}
+public sealed class HonorChip203 : FlowLayoutPanel {
+    public HonorChip203(){DoubleBuffered=true;ResizeRedraw=true;}
+    protected override void OnPaintBackground(PaintEventArgs e){
+        int w=Width-1,h=Height-1;
+        if(Parent==null || w<16 || h<16){base.OnPaintBackground(e);return;}
+        Graphics g=e.Graphics;
+        var state=g.Save();
+        try{
+            using(var bg=new SolidBrush(Parent.BackColor))g.FillRectangle(bg,ClientRectangle);
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
+                int d=Math.Min(20,h-1);
+                path.AddArc(0,0,d,d,180,90);path.AddArc(w-d,0,d,d,270,90);
+                path.AddArc(w-d,h-d,d,d,0,90);path.AddArc(0,h-d,d,d,90,90);
+                path.CloseFigure();
+                using(var fill=new SolidBrush(BackColor))g.FillPath(fill,path);
+                using(var edge=new Pen(Color.FromArgb(40,ForeColor)))g.DrawPath(edge,path);
+            }
+        }finally{g.Restore(state);}
+    }
+}
+public sealed class CareerNumberBadge : Control {
+    readonly int side203;
+    public string Years203 {get;set;}
+    public int TileWidth203(bool expanded){
+        return expanded ? (int)Math.Ceiling(side203*3.05) : side203;
+    }
+    readonly Color primary, trim;
+    readonly string club, number;
+    readonly bool stripes;
+    public CareerNumberBadge(string team, string digits, string palette, bool pins, int size) {
+        DoubleBuffered=true;
+        club=team; number=digits; stripes=pins; side203=size; ResizeRedraw=true;
+        primary=ColorTranslator.FromHtml("#"+palette.Substring(0,6));
+        trim=ColorTranslator.FromHtml("#"+palette.Substring(6,6));
+        Size=new Size(size,size+(int)(size*.34));
+        Margin=new Padding(3,2,3,2);
+        TabStop=false;
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g=e.Graphics;
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        float d=side203;
+        bool expanded=Width>side203 && !String.IsNullOrEmpty(Years203);
+        if(expanded)g.TranslateTransform(0,(Height-d)/2f);
+        using(var a=new SolidBrush(primary))
+        using(var b=new SolidBrush(trim))
+        using(var f=new StringFormat()) {
+            g.FillEllipse(a,1,1,d-2,d-2);
+            g.FillEllipse(b,d*.08f,d*.08f,d*.84f,d*.84f);
+            g.FillEllipse(Brushes.White,d*.14f,d*.14f,d*.72f,d*.72f);
+            if(stripes) {
+                using(var p=new Pen(Color.FromArgb(85,primary),d*.014f)) {
+                    for(int i=-2;i<=2;i++){
+                        float x=i*.135f, y=(float)Math.Sqrt(.35*.35-x*x);
+                        g.DrawLine(p,d*(.5f+x),d*(.5f-y),d*(.5f+x),d*(.5f+y));
+                    }
+                }
+            }
+            f.Alignment=StringAlignment.Center; f.LineAlignment=StringAlignment.Center;
+            f.FormatFlags=StringFormatFlags.NoWrap;
+            using(var n=new Font("Arial",d*(number.Length > 2 ? 0.31f : 0.46f),FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var c=new Font("Segoe UI",d*.28f,FontStyle.Bold,GraphicsUnit.Pixel)){
+                g.DrawString(number,n,a,new RectangleF(0,0,d,d),f);
+                using(var ink=new SolidBrush(ForeColor)){
+                    if(expanded){
+                        f.Alignment=StringAlignment.Near;
+                        float x=d*1.12f;
+                        using(var teamFont=new Font("Segoe UI",d*.35f,FontStyle.Bold,GraphicsUnit.Pixel))
+                        using(var yearFont=new Font("Segoe UI",d*.30f,FontStyle.Regular,GraphicsUnit.Pixel)){
+                            g.DrawString(club,teamFont,ink,new RectangleF(x,0,Width-x,d*.5f),f);
+                            g.DrawString(Years203,yearFont,ink,new RectangleF(x,d*.5f,Width-x,d*.5f),f);
+                        }
+                    }else g.DrawString(club,c,ink,new RectangleF(0,d,d,d*.34f),f);
+                }
+            }
+        }
+    }
+}
+public sealed class CardHints : IDisposable {
+    public readonly ToolTip Tips = new ToolTip();
+    readonly ToolTip cells = new ToolTip();
+    readonly Timer wait = new Timer();
+    readonly DataGridView grid;
+    readonly Font body, heading;
+    readonly int pad;
+    string pending;
+    int row, col;
+    const TextFormatFlags flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+    public CardHints(DataGridView g, float pixels) {
+        grid=g;
+        body=new Font("Segoe UI",pixels*1.55f,FontStyle.Regular,GraphicsUnit.Pixel);
+        heading=new Font("Segoe UI",pixels*1.72f,FontStyle.Bold,GraphicsUnit.Pixel);
+        pad=(int)Math.Ceiling(pixels*.72);
+        foreach(ToolTip t in new ToolTip[]{Tips,cells}) {
+            t.OwnerDraw=true;
+            t.InitialDelay=360; t.ReshowDelay=100; t.AutoPopDelay=15000;
+            t.UseAnimation=false; t.UseFading=false;
+            t.Popup+=Popup; t.Draw+=Draw;
+        }
+        grid.ShowCellToolTips=false;
+        wait.Interval=400;
+        wait.Tick+=ShowCell;
+        grid.CellMouseEnter+=Enter;
+        grid.CellMouseLeave+=delegate { Hide(); };
+        grid.MouseLeave+=delegate { Hide(); };
+        grid.Scroll+=delegate { Hide(); };
+        grid.MouseDown+=delegate { Hide(); };
+        grid.ColumnRemoved+=delegate { Hide(); };
+    }
+    Bitmap regularImage,cellImage;
+    string GroupYears(string text) {
+        int start=text.IndexOf('\n');
+        if(start<0)return text;
+        string years=text.Substring(start+1);
+        if(!System.Text.RegularExpressions.Regex.IsMatch(years,@"^\d{4}(, \d{4})+$"))return text;
+        string[] entries=years.Split(new string[]{", "},StringSplitOptions.None);
+        var rows=new System.Collections.Generic.List<string>();
+        for(int i=0;i<entries.Length;i+=4)
+            rows.Add(String.Join(", ",entries,i,Math.Min(4,entries.Length-i)));
+        return text.Substring(0,start+1)+String.Join("\n",rows.ToArray());
+    }
+    Bitmap Render(string text) {
+        Rectangle area=Screen.FromPoint(Cursor.Position).WorkingArea;
+        int width=Math.Max(100,Math.Min(area.Width*3/5,body.Height*23)-2*pad);
+        string[] lines=GroupYears(text.Replace("\r","")).Split('\n');
+        int y=pad,w=0;
+        int[] heights=new int[lines.Length];
+        using(Bitmap sample=new Bitmap(1,1))
+        using(Graphics g=Graphics.FromImage(sample)){
+            for(int i=0;i<lines.Length;i++){
+                Font f=i==0 && lines.Length>1?heading:body;
+                Size size=TextRenderer.MeasureText(g,lines[i],f,new Size(width,32000),flags);
+                heights[i]=Math.Max(f.Height,size.Height)+3;
+                w=Math.Max(w,size.Width);
+                y+=heights[i];
+            }
+        }
+        int gap=lines.Length>1?pad/2:0;
+        Bitmap result=new Bitmap(w+2*pad+8,y+pad+gap);
+        using(Graphics g=Graphics.FromImage(result)){
+            g.Clear(Color.FromArgb(16,40,66));
+            y=pad;
+            for(int i=0;i<lines.Length;i++){
+                if(i==1)y+=gap;
+                Font f=i==0 && lines.Length>1?heading:body;
+                TextRenderer.DrawText(g,lines[i],f,new Rectangle(pad,y,Math.Min(width,w+8),heights[i]),
+                    i==0?Color.White:Color.FromArgb(220,235,248),flags);
+                y+=heights[i];
+            }
+        }
+        return result;
+    }
+    Size Fit(Bitmap image,Size bounds){
+        double scale=Math.Min(1.0,Math.Min((double)bounds.Width/image.Width,(double)bounds.Height/image.Height));
+        return new Size(Math.Max(1,(int)(image.Width*scale)),Math.Max(1,(int)(image.Height*scale)));
+    }
+    Size DisplaySize(Bitmap image){
+        Size area=Screen.FromPoint(Cursor.Position).WorkingArea.Size;
+        return Fit(image,new Size(area.Width-24,area.Height-48));
+    }
+    void Popup(object sender,PopupEventArgs e) {
+        if(sender==cells){
+            if(cellImage==null){e.Cancel=true;return;}
+            e.ToolTipSize=DisplaySize(cellImage);
+            return;
+        }
+        string label=Tips.GetToolTip(e.AssociatedControl);
+        if(String.IsNullOrEmpty(label)){e.Cancel=true;return;}
+        if(regularImage!=null)regularImage.Dispose();
+        regularImage=Render(label);
+        e.ToolTipSize=DisplaySize(regularImage);
+    }
+    void Draw(object sender,DrawToolTipEventArgs e){
+        e.Graphics.Clear(Color.FromArgb(16,40,66));
+        Bitmap image=sender==cells?cellImage:regularImage;
+        if(image==null)return;
+        Size size=Fit(image,e.Bounds.Size);
+        if(size==image.Size)e.Graphics.DrawImageUnscaled(image,e.Bounds.Location);
+        else e.Graphics.DrawImage(image,new Rectangle(e.Bounds.Location,size),0,0,image.Width,image.Height,GraphicsUnit.Pixel);
+    }
+    void Enter(object sender,DataGridViewCellEventArgs e){
+        Hide();
+        if(e.ColumnIndex<0)return;
+        col=e.ColumnIndex;row=e.RowIndex;
+        wait.Start();
+    }
+    void ShowCell(object sender,EventArgs e){
+        wait.Stop();
+        if(grid.IsDisposed || !grid.Visible || col>=grid.ColumnCount || row>=grid.RowCount)return;
+        Point pt=grid.PointToClient(Cursor.Position);
+        DataGridView.HitTestInfo hit=grid.HitTest(pt.X,pt.Y);
+        if(hit.RowIndex!=row || hit.ColumnIndex!=col)return;
+        DataGridViewCell cell=row<0?(DataGridViewCell)grid.Columns[col].HeaderCell:grid[col,row];
+        string info=cell.ToolTipText;
+        if(String.IsNullOrEmpty(info) && row>=0 && cell.PreferredSize.Width>grid.Columns[col].Width)
+            info=Convert.ToString(cell.FormattedValue);
+        if(String.IsNullOrWhiteSpace(info))return;
+        pending=grid.Columns[col].HeaderText+"\n"+info;
+        Rectangle area=Screen.FromPoint(Cursor.Position).WorkingArea;
+        if(cellImage!=null)cellImage.Dispose();
+        cellImage=Render(pending);
+        Size size=DisplaySize(cellImage);
+        Point pos=Cursor.Position;
+        pos.X=Math.Max(area.Left,Math.Min(pos.X,area.Right-size.Width-8));
+        pos.Y=pos.Y+size.Height+body.Height<area.Bottom?pos.Y+body.Height:Math.Max(area.Top,pos.Y-size.Height-10);
+        cells.Show(pending,grid,grid.PointToClient(pos),15000);
+    }
+    void Hide(){ wait.Stop(); if(pending!=null && !grid.IsDisposed)cells.Hide(grid); pending=null; }
+    public void Dispose(){wait.Dispose();cells.Dispose();Tips.Dispose();if(cellImage!=null)cellImage.Dispose();if(regularImage!=null)regularImage.Dispose();body.Dispose();heading.Dispose();}
+}
+public sealed class CareerNavigation : IMessageFilter {
+    readonly DataGridView g;
+    int horizontal, vertical;
+    public CareerNavigation(DataGridView grid) { g=grid; }
+    int Area() {
+        return Math.Max(1,g.ClientSize.Width-2-SystemInformation.VerticalScrollBarWidth-
+            g.Columns.GetColumnsWidth(DataGridViewElementStates.Visible|DataGridViewElementStates.Frozen));
+    }
+    public void Across(int pixels) {
+        if (!g.Visible || g.ColumnCount==0) return;
+        int max=Math.Max(0,g.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)-g.ClientSize.Width+2+SystemInformation.VerticalScrollBarWidth);
+        g.HorizontalScrollingOffset=Math.Max(0,Math.Min(max,g.HorizontalScrollingOffset+pixels));
+    }
+    public void Page(int direction) { Across(direction*Math.Max(1,Area()*85/100)); }
+    public void DownTo(int index) {
+        if (!g.Visible || g.RowCount==0 || g.ClientSize.Height<=g.ColumnHeadersHeight) return;
+        int last=Math.Max(0,g.RowCount-Math.Max(1,g.DisplayedRowCount(false)));
+        g.FirstDisplayedScrollingRowIndex=Math.Max(0,Math.Min(last,index));
+    }
+    public bool PreFilterMessage(ref Message m) {
+        if (m.Msg!=0x20A && m.Msg!=0x20E && m.Msg!=0x100) return false;
+        if (g.IsDisposed || !g.IsHandleCreated || !g.Visible || !g.Enabled || g.RowCount==0) return false;
+        Form f=g.FindForm();
+        if (f==null || !f.Enabled || f.WindowState==FormWindowState.Minimized) return false;
+        try {
+            int top=Math.Max(0,g.FirstDisplayedScrollingRowIndex);
+            int page=Math.Max(1,((CareerViewGrid)g).PageRows()-1);
+            if (m.Msg==0x100) {
+                if (!f.ContainsFocus || Control.ModifierKeys!=Keys.None) return false;
+                switch ((Keys)m.WParam.ToInt32()) {
+                    case Keys.Home: DownTo(0);break;
+                    case Keys.End: DownTo(g.RowCount);break;
+                    case Keys.PageUp: DownTo(top-page);break;
+                    case Keys.PageDown: DownTo(top+page);break;
+                    default:return false;
+                }
+                return true;
+            }
+            if (!g.ClientRectangle.Contains(g.PointToClient(Cursor.Position))) return false;
+            int delta=(short)(m.WParam.ToInt64()>>16);
+            if (m.Msg==0x20E || (Control.ModifierKeys & Keys.Shift)!=0) {
+                horizontal+=(m.Msg==0x20E?delta:-delta)*Math.Max(48,Area()/7);
+                Across(horizontal/120); horizontal%=120;
+            } else {
+                int lines=SystemInformation.MouseWheelScrollLines;
+                vertical-=delta*(lines<0?page:Math.Min(page,lines));
+                if (vertical/120!=0) DownTo(top+vertical/120);
+                vertical%=120;
+            }
+            return true;
+        } catch (InvalidOperationException) { return false; }
+          catch (ArgumentException) { return false; }
+    }
+}
+public sealed class CareerViewGrid : DataGridView {
+    sealed class Footer : Panel {
+        readonly CareerViewGrid owner;
+        public Footer(CareerViewGrid grid) {
+            owner=grid; DoubleBuffered=true; TabStop=false;
+            BackColor=Color.FromArgb(222,235,231); ForeColor=Color.FromArgb(17,48,48);
+            AccessibleName="Historical career totals";
+        }
+        protected override void OnPaint(PaintEventArgs e) {
+            DataGridViewRow r=owner.pinned;
+            if (r==null || r.DataGridView!=owner || r.Index<0) return;
+            Graphics g=e.Graphics;
+            foreach (DataGridViewColumn c in owner.Columns) {
+                if (!c.Visible || !c.Displayed) continue;
+                Rectangle box=owner.GetCellDisplayRectangle(c.Index,-1,false);
+                Rectangle clip=owner.GetCellDisplayRectangle(c.Index,-1,true);
+                clip.Offset(-Left,0);clip.Y=0;clip.Height=Height;
+                if (clip.Width<1) continue;
+                DataGridViewCell cell=r.Cells[c.Index];
+                DataGridViewCellStyle style=cell.InheritedStyle;
+                box.X+=style.Padding.Left-Left+1;
+                box.Width-=style.Padding.Horizontal+2;
+                box.Y=0;box.Height=Height;
+                if (box.Width<1) continue;
+                TextFormatFlags flags=TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping;
+                if (style.Alignment==DataGridViewContentAlignment.MiddleRight) flags|=TextFormatFlags.Right;
+                if (style.Alignment==DataGridViewContentAlignment.MiddleCenter) flags|=TextFormatFlags.HorizontalCenter;
+                var saved=g.Save();
+                g.IntersectClip(clip);
+                TextRenderer.DrawText(g,Convert.ToString(cell.Value),style.Font,box,ForeColor,flags);
+                g.Restore(saved);
+            }
+            using (Pen pen=new Pen(Color.FromArgb(120,ForeColor))) g.DrawLine(pen,0,0,Width,0);
+        }
+    }
+    // Draw guides only in the data area, preserving native cell styles and dimensions.
+    int guideRow220=-1;
+    void GuideRow220(int next) {
+        if(next==guideRow220)return;
+        int old=guideRow220;
+        guideRow220=next;
+        if(old>=0 && old<RowCount)InvalidateRow(old);
+        if(next>=0 && next<RowCount)InvalidateRow(next);
+    }
+    protected override void OnRowPostPaint(DataGridViewRowPostPaintEventArgs e) {
+        base.OnRowPostPaint(e);
+        if(!Columns.Contains("Team") || !Columns.Contains("G"))return;
+        int top=e.RowBounds.Top, bottom=e.RowBounds.Bottom-1;
+        int edge=Columns.GetColumnsWidth(DataGridViewElementStates.Visible|DataGridViewElementStates.Frozen);
+        int end=Math.Min(ClientSize.Width,Columns.GetColumnsWidth(DataGridViewElementStates.Visible)-HorizontalScrollingOffset);
+        if(end<=0 || bottom<=top)return;
+        Color ink=DefaultCellStyle.ForeColor;
+        if(ink.IsEmpty)ink=ForeColor;
+        using(var pen=new Pen(Color.FromArgb(40,ink))){
+            foreach(DataGridViewColumn col in Columns){
+                if(!col.Visible || !col.Displayed || col.Frozen)continue;
+                switch(col.Name){
+                    case "G": case "IP": case "BA": case "WHIP": case "TB": case "Awards": case "Inn":
+                        int x=GetCellDisplayRectangle(col.Index,e.RowIndex,false).Left;
+                        if(x>edge+2 && x<end)e.Graphics.DrawLine(pen,x,top,x,bottom);
+                        break;
+                }
+            }
+            if(edge>0 && edge<end){
+                pen.Color=Color.FromArgb(92,ink);
+                e.Graphics.DrawLine(pen,edge-1,top,edge-1,bottom);
+            }
+            if(e.RowIndex==guideRow220){
+                pen.Color=Color.FromArgb(138,ink);
+                e.Graphics.DrawLine(pen,0,bottom,end-1,bottom);
+            }
+        }
+    }
+    readonly Footer strip;
+    DataGridViewRow pinned;
+    TrackBar slider;
+    bool busy;
+    public CareerViewGrid() {
+        DoubleBuffered=true;
+        CellMouseEnter+=delegate(object sender,DataGridViewCellEventArgs e){GuideRow220(e.RowIndex);};
+        MouseLeave+=delegate {GuideRow220(-1);};
+        Scroll+=delegate {GuideRow220(-1);};
+        RowsRemoved+=delegate {guideRow220=-1;};
+        strip=new Footer(this);strip.Visible=false;Controls.Add(strip);
+    }
+    public void SetTotalColors(Color bg,Color fg) { strip.BackColor=bg; strip.ForeColor=fg; strip.Invalidate(); }
+    public void ConnectSlider(TrackBar t) {
+        slider=t;
+        t.Scroll+=delegate {
+            if (!busy && RowCount>0 && ClientSize.Height>ColumnHeadersHeight)
+                FirstDisplayedScrollingRowIndex=Math.Min(RowCount-1,t.Value);
+        };
+    }
+    public int PageRows() {return Math.Max(1,DisplayedRowCount(false)-(strip.Visible?1:0));}
+    public void PinTotal(DataGridViewRow row) {pinned=row;RefreshTools();}
+    public void RefreshTools() {
+        if (strip==null || busy || IsDisposed || Disposing) return;
+        busy=true;
+        try {
+            int bottom=ClientSize.Height-1-(HorizontalScrollBar.Visible?HorizontalScrollBar.Height:0);
+            int right=ClientSize.Width-1-(VerticalScrollBar.Visible?VerticalScrollBar.Width:0);
+            bool ready=Visible && RowCount>0 && ColumnCount>0 && bottom>ColumnHeadersHeight && right>1;
+            if (slider!=null && !slider.IsDisposed) {
+                int max=ready?Math.Max(0,RowCount-Math.Max(1,DisplayedRowCount(false))):0;
+                slider.Enabled=max>0;
+                slider.Maximum=max;
+                slider.Value=ready?Math.Max(0,Math.Min(max,FirstDisplayedScrollingRowIndex)):0;
+            }
+            if (!ready || pinned==null || pinned.DataGridView!=this || pinned.Index<0 ||
+                !VerticalScrollBar.Visible || bottom-ColumnHeadersHeight<3*pinned.Height ||
+                FirstDisplayedScrollingRowIndex>pinned.Index) { strip.Visible=false;return; }
+            int height=pinned.Height;
+            if (pinned.Displayed && GetRowDisplayRectangle(pinned.Index,false).Bottom<=bottom) {
+                strip.Visible=false;return;
+            }
+            strip.SetBounds(1,bottom-height,right-1,height);
+            strip.Visible=true;strip.BringToFront();strip.Invalidate();
+        } finally {busy=false;}
+    }
+    protected override void OnScroll(ScrollEventArgs e) {base.OnScroll(e);RefreshTools();Invalidate();}
+    protected override void OnSizeChanged(EventArgs e) {base.OnSizeChanged(e);RefreshTools();}
+    protected override void OnColumnWidthChanged(DataGridViewColumnEventArgs e) {
+        base.OnColumnWidthChanged(e); if(strip!=null && strip.Visible) strip.Invalidate();
+    }
+}
+'@
+}
+$grid = New-Object CareerViewGrid
+$grid.Dock = 'Fill'
+$grid.Font = $tableFont
+$grid.DefaultCellStyle.Font = $tableFont
+$grid.EnableHeadersVisualStyles = $false
+$grid.ColumnHeadersDefaultCellStyle.Font = $headingFont
+$grid.ColumnHeadersHeightSizeMode = 'AutoSize'
+$grid.RowTemplate.Height = $tableFont.Height + 8
+$grid.DefaultCellStyle.Padding = [Windows.Forms.Padding]::new(5, 4, 5, 4)
+$grid.BackgroundColor = $script:theme19.Canvas
+$grid.DefaultCellStyle.Alignment = 'MiddleRight'
+$grid.ColumnHeadersDefaultCellStyle.Alignment = 'MiddleCenter'
+$grid.CellBorderStyle = 'SingleHorizontal'
+$grid.GridColor = $script:theme19.Line
+$grid.ColumnHeadersDefaultCellStyle.BackColor = $script:theme19.Columns
+$grid.AlternatingRowsDefaultCellStyle.BackColor = $script:theme19.Stripe
+$grid.AutoSizeRowsMode = 'AllCells'
+$grid.AllowUserToResizeRows = $false
+$grid.ReadOnly = $true
+$grid.AllowUserToAddRows = $false
+$grid.RowHeadersVisible = $false
+$grid.AutoSizeColumnsMode = 'AllCells'
+$defaults = $json.DeserializeObject((Read-Entry 'pitch-defaults'))
+$battingFirst=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'two-way-seasons.json')))
+$bios = $json.DeserializeObject((Read-Entry 'bios'))
+$bio = New-Object Windows.Forms.Label
+$bio.Dock = 'Top'
+$uiFont = [Drawing.Font]::new('Segoe UI',[single]($fontPixels * 1.10),[Drawing.FontStyle]::Regular,[Drawing.GraphicsUnit]::Pixel)
+$bio.Font = $uiFont
+$bio.Height = $uiFont.Height + 14
+$bio.TextAlign = 'MiddleLeft'
+$txArchive = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'transactions.zip'))
+$honorArchive = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'honors.zip'))
+$profiles = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'profiles.zip'))
+$summary = New-Object Windows.Forms.Label
+$summary.Dock = 'Top'
+$summary.Font = $uiFont
+$summary.Height = $uiFont.Height + 12
+$summary.AutoEllipsis = $true
+$honors = New-Object Windows.Forms.FlowLayoutPanel
+$honors.Dock = 'Top'
+$honors.WrapContents = $true
+$honors.BackColor = $script:theme19.Honors
+$awardControls = [ordered]@{}
+$leaders213=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'league-titles.json')))
+$labels213=@{
+    'HR'='Home Run Leader'
+    'RBI'='RBI Leader'
+    'SB'='Stolen Base Leader'
+    'H'='Hits Leader'
+    'R'='Runs Leader'
+    'W'='Wins Leader'
+    'SO'='Strikeout Leader'
+    'SV'='Saves Leader'
+    'SHO'='Shutout Leader'
+    'BA'='Batting Champion'
+    'ERA'='ERA Champion'
+}
+function New-TitleBadge213([string]$code213) {
+    $bmp213=[Drawing.Bitmap]::new(96,96)
+    $gfx213=[Drawing.Graphics]::FromImage($bmp213)
+    $face213=if ($code213 -in 'W','SO','SV','SHO','ERA') { '#80314A' } else { '#123F65' }
+    $ink213=[Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($face213))
+    $size213=if ($code213.Length -gt 2) { 32 } elseif ($code213.Length -eq 2) { 42 } else { 51 }
+    $font213=[Drawing.Font]::new('Segoe UI',[single]$size213,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
+    $fmt213=[Drawing.StringFormat]::new()
+    try {
+        $gfx213.SmoothingMode='AntiAlias'
+        $gfx213.TextRenderingHint='AntiAliasGridFit'
+        $gfx213.FillEllipse([Drawing.Brushes]::Goldenrod,1,1,94,94)
+        $gfx213.FillEllipse($ink213,7,7,82,82)
+        $fmt213.Alignment='Center'
+        $fmt213.LineAlignment='Center'
+        $fmt213.FormatFlags='NoWrap'
+        $gfx213.DrawString($code213,$font213,[Drawing.Brushes]::White,[Drawing.RectangleF]::new(0,0,96,92),$fmt213)
+    } finally { $fmt213.Dispose(); $font213.Dispose(); $ink213.Dispose(); $gfx213.Dispose() }
+    return $bmp213
+}
+$awardStrip = [Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'AwardIcons.png'))
+$awardPeriod = New-Object Windows.Forms.Label
+$awardPeriod.AutoSize = $true
+$awardPeriod.Margin = [Windows.Forms.Padding]::new(8,10,10,3)
+$honors.Controls.Add($awardPeriod)
+$openHonors = { $script:mode='honors'; Update-Card }
+$awardPeriod.Add_Click($openHonors)
+$champCup=[Drawing.Bitmap]::new(64,64)
+$cupGraphics=[Drawing.Graphics]::FromImage($champCup)
+$cupGold=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(246,188,48))
+$cupEdge=[Drawing.Pen]::new([Drawing.Color]::FromArgb(140,91,15),3)
+try {
+    $cupGraphics.SmoothingMode='AntiAlias'
+    $cupGraphics.DrawEllipse($cupEdge,6,13,18,19)
+    $cupGraphics.DrawEllipse($cupEdge,40,13,18,19)
+    $bowl=[Drawing.Point[]]@([Drawing.Point]::new(15,10),[Drawing.Point]::new(49,10),[Drawing.Point]::new(45,29),[Drawing.Point]::new(37,38),[Drawing.Point]::new(27,38),[Drawing.Point]::new(19,29))
+    $cupGraphics.FillPolygon($cupGold,$bowl)
+    $cupGraphics.DrawPolygon($cupEdge,$bowl)
+    $cupGraphics.FillRectangle($cupGold,28,38,8,12)
+    $cupGraphics.FillRectangle($cupGold,18,50,28,6)
+    $cupGraphics.DrawRectangle($cupEdge,18,50,28,6)
+} finally { $cupEdge.Dispose(); $cupGold.Dispose(); $cupGraphics.Dispose() }
+$championshipClubs=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'championship-clubs.json')))
+$i=0
+foreach ($spec in @(
+    'Hall of Fame (Player)|Hall of Fame',
+    'Most Valuable Player|MVP',
+    'Cy Young Award|Cy Young',
+    'Triple Crown|Triple Crown',
+    'Pitching Triple Crown|Pitching Triple Crown',
+    'World Series Winner|World Series Winner',
+    'World Series MVP|World Series MVP',
+    'ALCS MVP|ALCS MVP',
+    'NLCS MVP|NLCS MVP',
+    'All-Star Game MVP|All-Star MVP',
+    'All-Star|All-Star',
+    'Rookie of the Year|Rookie of the Year',
+    'Gold Glove|Gold Glove',
+    'Platinum Glove|Platinum Glove',
+    'Silver Slugger|Silver Slugger',
+    'Hank Aaron Award|Hank Aaron Award',
+    'Roberto Clemente Award|Clemente Award',
+    'Reliever of the Year Award|Reliever of the Year',
+    'Comeback Player of the Year|Comeback Player',
+    'Outstanding DH Award|Outstanding DH',
+    'Babe Ruth Award|Babe Ruth Award',
+    'All-MLB Team - First Team|All-MLB First Team',
+    'All-MLB Team - Second Team|All-MLB Second Team',
+    'Lou Gehrig Memorial Award|Gehrig Award',
+    'Hutch Award|Hutch Award',
+    'Home Run Leader|HR',
+    'RBI Leader|RBI',
+    'Stolen Base Leader|SB',
+    'Hits Leader|H',
+    'Runs Leader|R',
+    'Wins Leader|W',
+    'Strikeout Leader|SO',
+    'Saves Leader|SV',
+    'Shutout Leader|SHO',
+    'Batting Champion|BA',
+    'ERA Champion|ERA'
+)) {
+    $title,$short=$spec.Split('|')
+    $badge=[HonorChip203]::new()
+    $badge.AutoSize=$true
+    $badge.AutoSizeMode='GrowAndShrink'
+    $badge.WrapContents=$false
+    $side=[Math]::Max(28,$uiFont.Height*2)
+    $icon=[HeaderAward217]::new()
+    $icon.Size=[Drawing.Size]::new($side,$side)
+    $icon.SizeMode='Zoom'
+    $icon.Margin=[Windows.Forms.Padding]::new(0,0,4,0)
+    $rect=[Drawing.Rectangle]::new((64*$i),0,64,64)
+    if ($labels213.ContainsKey($short)) { $icon.Image=New-TitleBadge213 $short } elseif ($title -eq 'World Series Winner') { $icon.Image=$champCup } elseif ($title -eq 'All-Star') {
+        $star=[Drawing.Bitmap]::new(64,64)
+        $canvas=[Drawing.Graphics]::FromImage($star)
+        $gold=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(248,177,16))
+        $edge=[Drawing.Pen]::new([Drawing.Color]::Ivory,[single]2)
+        try {
+            $canvas.SmoothingMode='AntiAlias'
+            $points=[Drawing.PointF[]]@(for ($v=0; $v -lt 10; $v++) {
+                $angle=($v*36-90)*[Math]::PI/180
+                $radius=if ($v % 2) { 12 } else { 30 }
+                [Drawing.PointF]::new(32+$radius*[Math]::Cos($angle),34+$radius*[Math]::Sin($angle))
+            })
+            $canvas.FillPolygon($gold,$points)
+            $edge.LineJoin='Round'
+            $canvas.DrawPolygon($edge,$points)
+        } finally { $canvas.Dispose(); $gold.Dispose(); $edge.Dispose() }
+        $icon.Image=$star
+    } else {
+        $icon.Image=$awardStrip.Clone($rect,$awardStrip.PixelFormat)
+        if ($title -eq 'Hall of Fame (Player)') {
+            $plaque=[Drawing.Bitmap]::new($icon.Image)
+            $icon.Image.Dispose()
+            for ($y=0;$y -lt $plaque.Height;$y++) {
+                for ($x=0;$x -lt $plaque.Width;$x++) {
+                    $pixel=$plaque.GetPixel($x,$y)
+                    if (!$pixel.A) { continue }
+                    $tone=(0.30*$pixel.R+0.59*$pixel.G+0.11*$pixel.B)/255
+                    $bronze=[Drawing.Color]::FromArgb($pixel.A,[int](45+195*$tone),[int](24+153*$tone),[int](15+107*$tone))
+                    $plaque.SetPixel($x,$y,$bronze)
+                }
+            }
+            $icon.Image=$plaque
+        }
+    }
+    $caption=New-Object Windows.Forms.Label
+    $caption.AutoSize=$true
+    $caption.Anchor='Left'
+    $caption.TextAlign='MiddleLeft'
+    $caption.Margin=[Windows.Forms.Padding]::Empty
+    $caption.Font=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.42),'Regular','Pixel')
+    $caption.Tag=$short
+    $badge.AccessibleName=$title
+    $badge.Cursor=[Windows.Forms.Cursors]::Hand
+    $badge.Margin=[Windows.Forms.Padding]::new(3,2,4,2)
+    $badge.Padding=[Windows.Forms.Padding]::new(8,3,10,3)
+    $badge.Controls.Add($icon)
+    $badge.Controls.Add($caption)
+    foreach ($part in @($badge,$icon,$caption)) { $part.Add_Click($openHonors) }
+    $badge.Visible=$false
+    $honors.Controls.Add($badge)
+    $awardControls[$title]=@{Panel=$badge;Caption=$caption;Icon=$icon}
+    if ($title -ne 'World Series Winner') { $i++ }
+}
+$awardStrip.Dispose()
+$crownDetails216=$json.DeserializeObject('{"alexape01|1920":"NL \u00b7 27 W \u00b7 173 SO \u00b7 1.91 ERA","alexape01|1916":"NL \u00b7 33 W \u00b7 167 SO \u00b7 1.55 ERA","alexape01|1915":"NL \u00b7 31 W \u00b7 241 SO \u00b7 1.22 ERA","biebesh01|2020":"AL \u00b7 8 W \u00b7 122 SO \u00b7 1.63 ERA","bondto01|1877":"NL \u00b7 40 W \u00b7 170 SO \u00b7 2.11 ERA","cabremi01|2012":"AL \u00b7 .330 BA \u00b7 44 HR \u00b7 139 RBI","carltst01|1972":"NL \u00b7 27 W \u00b7 310 SO \u00b7 1.97 ERA","clarkjo01|1889":"NL \u00b7 49 W \u00b7 284 SO \u00b7 2.73 ERA","clemero02|1998":"AL \u00b7 20 W (tied) \u00b7 271 SO \u00b7 2.65 ERA","clemero02|1997":"AL \u00b7 21 W \u00b7 292 SO \u00b7 2.05 ERA","cobbty01|1909":"AL \u00b7 .377 BA \u00b7 9 HR \u00b7 107 RBI","fellebo01|1940":"AL \u00b7 27 W \u00b7 261 SO \u00b7 2.61 ERA","foxxji01|1933":"AL \u00b7 .356 BA \u00b7 48 HR \u00b7 163 RBI","gehrilo01|1934":"AL \u00b7 .363 BA \u00b7 49 HR \u00b7 165 RBI","gomezle01|1937":"AL \u00b7 21 W \u00b7 194 SO \u00b7 2.33 ERA","gomezle01|1934":"AL \u00b7 26 W \u00b7 158 SO \u00b7 2.33 ERA","goodedw01|1985":"NL \u00b7 24 W \u00b7 268 SO \u00b7 1.53 ERA","grovele01|1931":"AL \u00b7 31 W \u00b7 175 SO \u00b7 2.06 ERA","grovele01|1930":"AL \u00b7 28 W \u00b7 209 SO \u00b7 2.54 ERA","hinespa01|1878":"NL \u00b7 .358 BA \u00b7 4 HR \u00b7 50 RBI","hornsro01|1925":"NL \u00b7 .403 BA \u00b7 39 HR \u00b7 143 RBI","hornsro01|1922":"NL \u00b7 .401 BA \u00b7 42 HR \u00b7 152 RBI","johnsra05|2002":"NL \u00b7 24 W \u00b7 334 SO \u00b7 2.32 ERA","johnswa01|1924":"AL \u00b7 23 W \u00b7 158 SO \u00b7 2.72 ERA","johnswa01|1918":"AL \u00b7 23 W \u00b7 162 SO \u00b7 1.27 ERA","johnswa01|1913":"AL \u00b7 36 W \u00b7 243 SO \u00b7 1.14 ERA","keefeti01|1888":"NL \u00b7 35 W \u00b7 335 SO \u00b7 1.74 ERA","kershcl01|2011":"NL \u00b7 21 W (tied) \u00b7 248 SO \u00b7 2.28 ERA","kleinch01|1933":"NL \u00b7 .368 BA \u00b7 28 HR \u00b7 120 RBI","koufasa01|1966":"NL \u00b7 27 W \u00b7 317 SO \u00b7 1.73 ERA","koufasa01|1965":"NL \u00b7 26 W \u00b7 382 SO \u00b7 2.04 ERA","koufasa01|1963":"NL \u00b7 25 W (tied) \u00b7 306 SO \u00b7 1.88 ERA","lajoina01|1901":"AL \u00b7 .426 BA \u00b7 14 HR \u00b7 125 RBI","mantlmi01|1956":"AL \u00b7 .353 BA \u00b7 52 HR \u00b7 130 RBI","martipe02|1999":"AL \u00b7 23 W \u00b7 313 SO \u00b7 2.07 ERA","mathech01|1908":"NL \u00b7 37 W \u00b7 259 SO \u00b7 1.43 ERA","mathech01|1905":"NL \u00b7 31 W \u00b7 206 SO \u00b7 1.28 ERA","medwijo01|1937":"NL \u00b7 .374 BA \u00b7 31 HR (tied) \u00b7 154 RBI","newhoha01|1945":"AL \u00b7 25 W \u00b7 212 SO \u00b7 1.81 ERA","peavyja01|2007":"NL \u00b7 19 W \u00b7 240 SO \u00b7 2.54 ERA","radboch01|1884":"NL \u00b7 60 W \u00b7 441 SO \u00b7 1.38 ERA","robinfr02|1966":"AL \u00b7 .316 BA \u00b7 49 HR \u00b7 122 RBI","rusieam01|1894":"NL \u00b7 36 W \u00b7 195 SO \u00b7 2.78 ERA","salech01|2024":"NL \u00b7 18 W \u00b7 225 SO \u00b7 2.38 ERA","santajo01|2006":"AL \u00b7 19 W (tied) \u00b7 245 SO \u00b7 2.77 ERA","skubata01|2024":"AL \u00b7 18 W \u00b7 228 SO \u00b7 2.39 ERA","vanceda01|1924":"NL \u00b7 28 W \u00b7 262 SO \u00b7 2.16 ERA","vaughhi01|1918":"NL \u00b7 22 W \u00b7 148 SO \u00b7 1.74 ERA","verlaju01|2011":"AL \u00b7 24 W \u00b7 250 SO \u00b7 2.40 ERA","wadderu01|1905":"AL \u00b7 27 W \u00b7 287 SO \u00b7 1.48 ERA","waltebu01|1939":"NL \u00b7 27 W \u00b7 137 SO (tied) \u00b7 2.29 ERA","willite01|1947":"AL \u00b7 .343 BA \u00b7 32 HR \u00b7 114 RBI","willite01|1942":"AL \u00b7 .356 BA \u00b7 36 HR \u00b7 137 RBI","yastrca01|1967":"AL \u00b7 .326 BA \u00b7 44 HR (tied) \u00b7 121 RBI","youngcy01|1901":"AL \u00b7 33 W \u00b7 158 SO \u00b7 1.62 ERA"}')
+$labels213['TC']='Triple Crown'
+$labels213['PTC']='Pitching Triple Crown'
+$tiles215=@{ TC=12; PTC=13; BA=0; HR=14; SB=3; RBI=4; H=5; R=6; W=7; ERA=8; SO=9; SV=10; SHO=11 }
+$images215=@{}
+$letters215=@{}
+$atlas215=[Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'Trophies.png'))
+try {
+    for ($j215=0;$j215 -lt 16;$j215++) {
+        $x215=[int][Math]::Floor(($j215 % 4)*$atlas215.Width/4)
+        $y215=[int][Math]::Floor([Math]::Floor($j215/4)*$atlas215.Height/4)
+        $rect215=[Drawing.Rectangle]::new($x215,$y215,313,313)
+        $images215[$j215]=$atlas215.Clone($rect215,$atlas215.PixelFormat)
+    }
+} finally { $atlas215.Dispose() }
+foreach ($code215 in $tiles215.Keys) {
+    $letters215[$code215]=$awardControls[$labels213[$code215]].Icon.Image
+}
+
+
+$summary.TextAlign = 'MiddleLeft'
+$bio.AutoEllipsis = $true
+$nav = [CardNavigation17]::new()
+$nav.AutoSize = $true
+$nav.AutoSizeMode = 'GrowAndShrink'
+$nav.WrapContents = $true
+$nav.Padding = [Windows.Forms.Padding]::new(10,8,10,8)
+$nav.BackColor = [Drawing.Color]::FromArgb(233,240,241)
+$nav.Dock = 'Top'
+$nav.Height = $tableFont.Height + 22
+$nav.Font = $uiFont
+$scope = New-Object Windows.Forms.CheckBox
+$scope.Dock = 'Left'
+$scope.AutoSize = $true
+$scope.Visible = $false
+$scope.Checked = $true
+$scope.Add_CheckedChanged({ Update-Card })
+$nav.BackColor = $script:theme19.Canvas
+$toolbar = New-Object Windows.Forms.TableLayoutPanel
+$toolbar.Dock = 'Top'
+$toolbar.AutoSize = $true
+$toolbar.ColumnCount = 1
+[void]$toolbar.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent',100))
+$toolbar.AutoSizeMode='GrowAndShrink'
+$toolbar.Controls.Add($nav,0,0)
+$scope.Font = $uiFont
+$scope.Anchor = 'Right'
+$scope.Margin = [Windows.Forms.Padding]::new(10,4,14,4)
+$replay = New-Object Windows.Forms.CheckBox
+$replay.Text = 'Show replay stats'
+$replay.AutoSize = $true
+$replay.Checked = $true
+$replay.Visible = $false
+$replay.Font = $uiFont
+$replay.Anchor = 'Right'
+$replay.Add_CheckedChanged({ Update-Card })
+$showUniform=New-Object Windows.Forms.CheckBox
+$showUniform.Text='Show uniform'
+$showUniform.Font=$uiFont
+$showUniform.AutoSize=$true
+$showUniform.Anchor='Right'
+$showUniform.Checked=$false
+$showUniform.Add_CheckedChanged({
+    $uniform.Visible=!$script:compactCard -and !$script:collapsed209 -and $showUniform.Checked -and ($null -ne $uniform.Image)
+    Update-Card
+})
+$replayOnly=New-Object Windows.Forms.CheckBox
+$replayOnly.Text='Replay only for current season'
+$replayOnly.Checked=$false
+$replayOnly.AutoSize=$true
+$replayOnly.Visible=$false
+$replayOnly.Font=$uiFont
+$replayOnly.Anchor='Right'
+$replayOnly.Add_CheckedChanged({ Update-Card })
+$byTeam=New-Object Windows.Forms.CheckBox
+$byTeam.Text='Career by team'
+$byTeam.Font=$uiFont
+$byTeam.AutoSize=$true
+$byTeam.Visible=$false
+$byTeam.Anchor='Right'
+$byTeam.Add_CheckedChanged({ Update-Card })
+$post=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'postseason.zip'))
+# Generated from paired teams by year and series, both disciplines.
+$opponents212=$json.DeserializeObject('{"1884|WS|NY4":"PRO","1884|WS|PRO":"NY4","1885|WS|CHN":"SL4","1885|WS|SL4":"CHN","1886|WS|CHN":"SL4","1886|WS|SL4":"CHN","1887|WS|DTN":"SL4","1887|WS|SL4":"DTN","1888|WS|NY1":"SL4","1888|WS|SL4":"NY1","1889|WS|BR3":"NY1","1889|WS|NY1":"BR3","1890|WS|BRO":"LS2","1890|WS|LS2":"BRO","1892|CS|BSN":"CL4","1892|CS|CL4":"BSN","1903|WS|BOS":"PIT","1903|WS|PIT":"BOS","1905|WS|NY1":"PHA","1905|WS|PHA":"NY1","1906|WS|CHA":"CHN","1906|WS|CHN":"CHA","1907|WS|CHN":"DET","1907|WS|DET":"CHN","1908|WS|CHN":"DET","1908|WS|DET":"CHN","1909|WS|DET":"PIT","1909|WS|PIT":"DET","1910|WS|CHN":"PHA","1910|WS|PHA":"CHN","1911|WS|NY1":"PHA","1911|WS|PHA":"NY1","1912|WS|BOS":"NY1","1912|WS|NY1":"BOS","1913|WS|NY1":"PHA","1913|WS|PHA":"NY1","1914|WS|BSN":"PHA","1914|WS|PHA":"BSN","1915|WS|BOS":"PHI","1915|WS|PHI":"BOS","1916|WS|BOS":"BRO","1916|WS|BRO":"BOS","1917|WS|CHA":"NY1","1917|WS|NY1":"CHA","1918|WS|BOS":"CHN","1918|WS|CHN":"BOS","1919|WS|CHA":"CIN","1919|WS|CIN":"CHA","1920|WS|BRO":"CLE","1920|WS|CLE":"BRO","1921|WS|NY1":"NYA","1921|WS|NYA":"NY1","1922|WS|NY1":"NYA","1922|WS|NYA":"NY1","1923|WS|NY1":"NYA","1923|WS|NYA":"NY1","1924|NWS|HIL":"KCM","1924|NWS|KCM":"HIL","1924|WS|NY1":"WS1","1924|WS|WS1":"NY1","1925|NNC|KCM":"SLS","1925|NNC|SLS":"KCM","1925|NWS|HIL":"KCM","1925|NWS|KCM":"HIL","1925|WS|PIT":"WS1","1925|WS|WS1":"PIT","1926|NNC|CAG":"KCM","1926|NNC|KCM":"CAG","1926|NWS|ACB":"CAG","1926|NWS|CAG":"ACB","1926|WS|NYA":"SLN","1926|WS|SLN":"NYA","1927|NNC|BBB":"CAG","1927|NNC|CAG":"BBB","1927|NWS|ACB":"CAG","1927|NWS|CAG":"ACB","1927|WS|NYA":"PIT","1927|WS|PIT":"NYA","1928|NNC|CAG":"SLS","1928|NNC|SLS":"CAG","1928|WS|NYA":"SLN","1928|WS|SLN":"NYA","1929|WS|CHN":"PHA","1929|WS|PHA":"CHN","1930|NNC|DS":"SLS","1930|NNC|SLS":"DS","1930|WS|PHA":"SLN","1930|WS|SLN":"PHA","1931|WS|PHA":"SLN","1931|WS|SLN":"PHA","1932|NSC|CAG":"NEG","1932|NSC|NEG":"CAG","1932|WS|CHN":"NYA","1932|WS|NYA":"CHN","1933|WS|NY1":"WS1","1933|WS|WS1":"NY1","1934|NLC|CAG":"PS","1934|NLC|PS":"CAG","1934|WS|DET":"SLN","1934|WS|SLN":"DET","1935|NLC|NYC":"PC","1935|NLC|PC":"NYC","1935|WS|CHN":"DET","1935|WS|DET":"CHN","1936|WS|NY1":"NYA","1936|WS|NYA":"NY1","1937|ALC|CAG":"KCM","1937|ALC|KCM":"CAG","1937|WS|NY1":"NYA","1937|WS|NYA":"NY1","1938|WS|CHN":"NYA","1938|WS|NYA":"CHN","1939|ALC|KCM":"SL3","1939|ALC|SL3":"KCM","1939|NLC|BEG":"HG","1939|NLC|HG":"BEG","1939|NLP1|BEG":"NE","1939|NLP1|NE":"BEG","1939|NLP2|HG":"PS","1939|NLP2|PS":"HG","1939|WS|CIN":"NYA","1939|WS|NYA":"CIN","1940|WS|CIN":"DET","1940|WS|DET":"CIN","1941|NLC|HG":"NYC","1941|NLC|NYC":"HG","1941|WS|BRO":"NYA","1941|WS|NYA":"BRO","1942|NWS|HG":"KCM","1942|NWS|KCM":"HG","1942|WS|NYA":"SLN","1942|WS|SLN":"NYA","1943|ALC|BBB":"CAG","1943|ALC|CAG":"BBB","1943|NWS|BBB":"HG","1943|NWS|HG":"BBB","1943|WS|NYA":"SLN","1943|WS|SLN":"NYA","1944|NWS|BBB":"HG","1944|NWS|HG":"BBB","1944|WS|SLA":"SLN","1944|WS|SLN":"SLA","1945|NWS|CBE":"HG","1945|NWS|HG":"CBE","1945|WS|CHN":"DET","1945|WS|DET":"CHN","1946|NWS|KCM":"NE","1946|NWS|NE":"KCM","1946|WS|BOS":"SLN","1946|WS|SLN":"BOS","1947|NWS|CBE":"NYC","1947|NWS|NYC":"CBE","1947|WS|BRO":"NYA","1947|WS|NYA":"BRO","1948|ALC|BBB":"KCM","1948|ALC|KCM":"BBB","1948|NLC|BEG":"HG","1948|NLC|HG":"BEG","1948|NWS|BBB":"HG","1948|NWS|HG":"BBB","1948|WS|BSN":"CLE","1948|WS|CLE":"BSN","1949|WS|BRO":"NYA","1949|WS|NYA":"BRO","1950|WS|NYA":"PHI","1950|WS|PHI":"NYA","1951|WS|NY1":"NYA","1951|WS|NYA":"NY1","1952|WS|BRO":"NYA","1952|WS|NYA":"BRO","1953|WS|BRO":"NYA","1953|WS|NYA":"BRO","1954|WS|CLE":"NY1","1954|WS|NY1":"CLE","1955|WS|BRO":"NYA","1955|WS|NYA":"BRO","1956|WS|BRO":"NYA","1956|WS|NYA":"BRO","1957|WS|ML1":"NYA","1957|WS|NYA":"ML1","1958|WS|ML1":"NYA","1958|WS|NYA":"ML1","1959|WS|CHA":"LAN","1959|WS|LAN":"CHA","1960|WS|NYA":"PIT","1960|WS|PIT":"NYA","1961|WS|CIN":"NYA","1961|WS|NYA":"CIN","1962|WS|NYA":"SFN","1962|WS|SFN":"NYA","1963|WS|LAN":"NYA","1963|WS|NYA":"LAN","1964|WS|NYA":"SLN","1964|WS|SLN":"NYA","1965|WS|LAN":"MIN","1965|WS|MIN":"LAN","1966|WS|BAL":"LAN","1966|WS|LAN":"BAL","1967|WS|BOS":"SLN","1967|WS|SLN":"BOS","1968|WS|DET":"SLN","1968|WS|SLN":"DET","1969|ALCS|BAL":"MIN","1969|ALCS|MIN":"BAL","1969|NLCS|ATL":"NYN","1969|NLCS|NYN":"ATL","1969|WS|BAL":"NYN","1969|WS|NYN":"BAL","1970|ALCS|BAL":"MIN","1970|ALCS|MIN":"BAL","1970|NLCS|CIN":"PIT","1970|NLCS|PIT":"CIN","1970|WS|BAL":"CIN","1970|WS|CIN":"BAL","1971|ALCS|BAL":"OAK","1971|ALCS|OAK":"BAL","1971|NLCS|PIT":"SFN","1971|NLCS|SFN":"PIT","1971|WS|BAL":"PIT","1971|WS|PIT":"BAL","1972|ALCS|DET":"OAK","1972|ALCS|OAK":"DET","1972|NLCS|CIN":"PIT","1972|NLCS|PIT":"CIN","1972|WS|CIN":"OAK","1972|WS|OAK":"CIN","1973|ALCS|BAL":"OAK","1973|ALCS|OAK":"BAL","1973|NLCS|CIN":"NYN","1973|NLCS|NYN":"CIN","1973|WS|NYN":"OAK","1973|WS|OAK":"NYN","1974|ALCS|BAL":"OAK","1974|ALCS|OAK":"BAL","1974|NLCS|LAN":"PIT","1974|NLCS|PIT":"LAN","1974|WS|LAN":"OAK","1974|WS|OAK":"LAN","1975|ALCS|BOS":"OAK","1975|ALCS|OAK":"BOS","1975|NLCS|CIN":"PIT","1975|NLCS|PIT":"CIN","1975|WS|BOS":"CIN","1975|WS|CIN":"BOS","1976|ALCS|KCA":"NYA","1976|ALCS|NYA":"KCA","1976|NLCS|CIN":"PHI","1976|NLCS|PHI":"CIN","1976|WS|CIN":"NYA","1976|WS|NYA":"CIN","1977|ALCS|KCA":"NYA","1977|ALCS|NYA":"KCA","1977|NLCS|LAN":"PHI","1977|NLCS|PHI":"LAN","1977|WS|LAN":"NYA","1977|WS|NYA":"LAN","1978|ALCS|KCA":"NYA","1978|ALCS|NYA":"KCA","1978|NLCS|LAN":"PHI","1978|NLCS|PHI":"LAN","1978|WS|LAN":"NYA","1978|WS|NYA":"LAN","1979|ALCS|BAL":"CAL","1979|ALCS|CAL":"BAL","1979|NLCS|CIN":"PIT","1979|NLCS|PIT":"CIN","1979|WS|BAL":"PIT","1979|WS|PIT":"BAL","1980|ALCS|KCA":"NYA","1980|ALCS|NYA":"KCA","1980|NLCS|HOU":"PHI","1980|NLCS|PHI":"HOU","1980|WS|KCA":"PHI","1980|WS|PHI":"KCA","1981|AEDIV|ML4":"NYA","1981|AEDIV|NYA":"ML4","1981|ALCS|NYA":"OAK","1981|ALCS|OAK":"NYA","1981|AWDIV|KCA":"OAK","1981|AWDIV|OAK":"KCA","1981|NEDIV|MON":"PHI","1981|NEDIV|PHI":"MON","1981|NLCS|LAN":"MON","1981|NLCS|MON":"LAN","1981|NWDIV|HOU":"LAN","1981|NWDIV|LAN":"HOU","1981|WS|LAN":"NYA","1981|WS|NYA":"LAN","1982|ALCS|CAL":"ML4","1982|ALCS|ML4":"CAL","1982|NLCS|ATL":"SLN","1982|NLCS|SLN":"ATL","1982|WS|ML4":"SLN","1982|WS|SLN":"ML4","1983|ALCS|BAL":"CHA","1983|ALCS|CHA":"BAL","1983|NLCS|LAN":"PHI","1983|NLCS|PHI":"LAN","1983|WS|BAL":"PHI","1983|WS|PHI":"BAL","1984|ALCS|DET":"KCA","1984|ALCS|KCA":"DET","1984|NLCS|CHN":"SDN","1984|NLCS|SDN":"CHN","1984|WS|DET":"SDN","1984|WS|SDN":"DET","1985|ALCS|KCA":"TOR","1985|ALCS|TOR":"KCA","1985|NLCS|LAN":"SLN","1985|NLCS|SLN":"LAN","1985|WS|KCA":"SLN","1985|WS|SLN":"KCA","1986|ALCS|BOS":"CAL","1986|ALCS|CAL":"BOS","1986|NLCS|HOU":"NYN","1986|NLCS|NYN":"HOU","1986|WS|BOS":"NYN","1986|WS|NYN":"BOS","1987|ALCS|DET":"MIN","1987|ALCS|MIN":"DET","1987|NLCS|SFN":"SLN","1987|NLCS|SLN":"SFN","1987|WS|MIN":"SLN","1987|WS|SLN":"MIN","1988|ALCS|BOS":"OAK","1988|ALCS|OAK":"BOS","1988|NLCS|LAN":"NYN","1988|NLCS|NYN":"LAN","1988|WS|LAN":"OAK","1988|WS|OAK":"LAN","1989|ALCS|OAK":"TOR","1989|ALCS|TOR":"OAK","1989|NLCS|CHN":"SFN","1989|NLCS|SFN":"CHN","1989|WS|OAK":"SFN","1989|WS|SFN":"OAK","1990|ALCS|BOS":"OAK","1990|ALCS|OAK":"BOS","1990|NLCS|CIN":"PIT","1990|NLCS|PIT":"CIN","1990|WS|CIN":"OAK","1990|WS|OAK":"CIN","1991|ALCS|MIN":"TOR","1991|ALCS|TOR":"MIN","1991|NLCS|ATL":"PIT","1991|NLCS|PIT":"ATL","1991|WS|ATL":"MIN","1991|WS|MIN":"ATL","1992|ALCS|OAK":"TOR","1992|ALCS|TOR":"OAK","1992|NLCS|ATL":"PIT","1992|NLCS|PIT":"ATL","1992|WS|ATL":"TOR","1992|WS|TOR":"ATL","1993|ALCS|CHA":"TOR","1993|ALCS|TOR":"CHA","1993|NLCS|ATL":"PHI","1993|NLCS|PHI":"ATL","1993|WS|PHI":"TOR","1993|WS|TOR":"PHI","1995|ALCS|CLE":"SEA","1995|ALCS|SEA":"CLE","1995|ALDS1|BOS":"CLE","1995|ALDS1|CLE":"BOS","1995|ALDS2|NYA":"SEA","1995|ALDS2|SEA":"NYA","1995|NLCS|ATL":"CIN","1995|NLCS|CIN":"ATL","1995|NLDS1|ATL":"COL","1995|NLDS1|COL":"ATL","1995|NLDS2|CIN":"LAN","1995|NLDS2|LAN":"CIN","1995|WS|ATL":"CLE","1995|WS|CLE":"ATL","1996|ALCS|BAL":"NYA","1996|ALCS|NYA":"BAL","1996|ALDS1|BAL":"CLE","1996|ALDS1|CLE":"BAL","1996|ALDS2|NYA":"TEX","1996|ALDS2|TEX":"NYA","1996|NLCS|ATL":"SLN","1996|NLCS|SLN":"ATL","1996|NLDS1|ATL":"LAN","1996|NLDS1|LAN":"ATL","1996|NLDS2|SDN":"SLN","1996|NLDS2|SLN":"SDN","1996|WS|ATL":"NYA","1996|WS|NYA":"ATL","1997|ALCS|BAL":"CLE","1997|ALCS|CLE":"BAL","1997|ALDS1|CLE":"NYA","1997|ALDS1|NYA":"CLE","1997|ALDS2|BAL":"SEA","1997|ALDS2|SEA":"BAL","1997|NLCS|ATL":"FLO","1997|NLCS|FLO":"ATL","1997|NLDS1|FLO":"SFN","1997|NLDS1|SFN":"FLO","1997|NLDS2|ATL":"HOU","1997|NLDS2|HOU":"ATL","1997|WS|CLE":"FLO","1997|WS|FLO":"CLE","1998|ALCS|CLE":"NYA","1998|ALCS|NYA":"CLE","1998|ALDS1|BOS":"CLE","1998|ALDS1|CLE":"BOS","1998|ALDS2|NYA":"TEX","1998|ALDS2|TEX":"NYA","1998|NLCS|ATL":"SDN","1998|NLCS|SDN":"ATL","1998|NLDS1|ATL":"CHN","1998|NLDS1|CHN":"ATL","1998|NLDS2|HOU":"SDN","1998|NLDS2|SDN":"HOU","1998|WS|NYA":"SDN","1998|WS|SDN":"NYA","1999|ALCS|BOS":"NYA","1999|ALCS|NYA":"BOS","1999|ALDS1|BOS":"CLE","1999|ALDS1|CLE":"BOS","1999|ALDS2|NYA":"TEX","1999|ALDS2|TEX":"NYA","1999|NLCS|ATL":"NYN","1999|NLCS|NYN":"ATL","1999|NLDS1|ATL":"HOU","1999|NLDS1|HOU":"ATL","1999|NLDS2|ARI":"NYN","1999|NLDS2|NYN":"ARI","1999|WS|ATL":"NYA","1999|WS|NYA":"ATL","2000|ALCS|NYA":"SEA","2000|ALCS|SEA":"NYA","2000|ALDS1|NYA":"OAK","2000|ALDS1|OAK":"NYA","2000|ALDS2|CHA":"SEA","2000|ALDS2|SEA":"CHA","2000|NLCS|NYN":"SLN","2000|NLCS|SLN":"NYN","2000|NLDS1|ATL":"SLN","2000|NLDS1|SLN":"ATL","2000|NLDS2|NYN":"SFN","2000|NLDS2|SFN":"NYN","2000|WS|NYA":"NYN","2000|WS|NYN":"NYA","2001|ALCS|NYA":"SEA","2001|ALCS|SEA":"NYA","2001|ALDS1|CLE":"SEA","2001|ALDS1|SEA":"CLE","2001|ALDS2|NYA":"OAK","2001|ALDS2|OAK":"NYA","2001|NLCS|ARI":"ATL","2001|NLCS|ATL":"ARI","2001|NLDS1|ATL":"HOU","2001|NLDS1|HOU":"ATL","2001|NLDS2|ARI":"SLN","2001|NLDS2|SLN":"ARI","2001|WS|ARI":"NYA","2001|WS|NYA":"ARI","2002|ALCS|ANA":"MIN","2002|ALCS|MIN":"ANA","2002|ALDS1|ANA":"NYA","2002|ALDS1|NYA":"ANA","2002|ALDS2|MIN":"OAK","2002|ALDS2|OAK":"MIN","2002|NLCS|SFN":"SLN","2002|NLCS|SLN":"SFN","2002|NLDS1|ATL":"SFN","2002|NLDS1|SFN":"ATL","2002|NLDS2|ARI":"SLN","2002|NLDS2|SLN":"ARI","2002|WS|ANA":"SFN","2002|WS|SFN":"ANA","2003|ALCS|BOS":"NYA","2003|ALCS|NYA":"BOS","2003|ALDS1|MIN":"NYA","2003|ALDS1|NYA":"MIN","2003|ALDS2|BOS":"OAK","2003|ALDS2|OAK":"BOS","2003|NLCS|CHN":"FLO","2003|NLCS|FLO":"CHN","2003|NLDS1|FLO":"SFN","2003|NLDS1|SFN":"FLO","2003|NLDS2|ATL":"CHN","2003|NLDS2|CHN":"ATL","2003|WS|FLO":"NYA","2003|WS|NYA":"FLO","2004|ALCS|BOS":"NYA","2004|ALCS|NYA":"BOS","2004|ALDS1|ANA":"BOS","2004|ALDS1|BOS":"ANA","2004|ALDS2|MIN":"NYA","2004|ALDS2|NYA":"MIN","2004|NLCS|HOU":"SLN","2004|NLCS|SLN":"HOU","2004|NLDS1|LAN":"SLN","2004|NLDS1|SLN":"LAN","2004|NLDS2|ATL":"HOU","2004|NLDS2|HOU":"ATL","2004|WS|BOS":"SLN","2004|WS|SLN":"BOS","2005|ALCS|CHA":"LAA","2005|ALCS|LAA":"CHA","2005|ALDS1|BOS":"CHA","2005|ALDS1|CHA":"BOS","2005|ALDS2|LAA":"NYA","2005|ALDS2|NYA":"LAA","2005|NLCS|HOU":"SLN","2005|NLCS|SLN":"HOU","2005|NLDS1|SDN":"SLN","2005|NLDS1|SLN":"SDN","2005|NLDS2|ATL":"HOU","2005|NLDS2|HOU":"ATL","2005|WS|CHA":"HOU","2005|WS|HOU":"CHA","2006|ALCS|DET":"OAK","2006|ALCS|OAK":"DET","2006|ALDS1|DET":"NYA","2006|ALDS1|NYA":"DET","2006|ALDS2|MIN":"OAK","2006|ALDS2|OAK":"MIN","2006|NLCS|NYN":"SLN","2006|NLCS|SLN":"NYN","2006|NLDS1|LAN":"NYN","2006|NLDS1|NYN":"LAN","2006|NLDS2|SDN":"SLN","2006|NLDS2|SLN":"SDN","2006|WS|DET":"SLN","2006|WS|SLN":"DET","2007|ALCS|BOS":"CLE","2007|ALCS|CLE":"BOS","2007|ALDS1|BOS":"LAA","2007|ALDS1|LAA":"BOS","2007|ALDS2|CLE":"NYA","2007|ALDS2|NYA":"CLE","2007|NLCS|ARI":"COL","2007|NLCS|COL":"ARI","2007|NLDS1|ARI":"CHN","2007|NLDS1|CHN":"ARI","2007|NLDS2|COL":"PHI","2007|NLDS2|PHI":"COL","2007|WS|BOS":"COL","2007|WS|COL":"BOS","2008|ALCS|BOS":"TBA","2008|ALCS|TBA":"BOS","2008|ALDS1|BOS":"LAA","2008|ALDS1|LAA":"BOS","2008|ALDS2|CHA":"TBA","2008|ALDS2|TBA":"CHA","2008|NLCS|LAN":"PHI","2008|NLCS|PHI":"LAN","2008|NLDS1|CHN":"LAN","2008|NLDS1|LAN":"CHN","2008|NLDS2|MIL":"PHI","2008|NLDS2|PHI":"MIL","2008|WS|PHI":"TBA","2008|WS|TBA":"PHI","2009|ALCS|LAA":"NYA","2009|ALCS|NYA":"LAA","2009|ALDS1|MIN":"NYA","2009|ALDS1|NYA":"MIN","2009|ALDS2|BOS":"LAA","2009|ALDS2|LAA":"BOS","2009|NLCS|LAN":"PHI","2009|NLCS|PHI":"LAN","2009|NLDS1|LAN":"SLN","2009|NLDS1|SLN":"LAN","2009|NLDS2|COL":"PHI","2009|NLDS2|PHI":"COL","2009|WS|NYA":"PHI","2009|WS|PHI":"NYA","2010|ALCS|NYA":"TEX","2010|ALCS|TEX":"NYA","2010|ALDS1|TBA":"TEX","2010|ALDS1|TEX":"TBA","2010|ALDS2|MIN":"NYA","2010|ALDS2|NYA":"MIN","2010|NLCS|PHI":"SFN","2010|NLCS|SFN":"PHI","2010|NLDS1|CIN":"PHI","2010|NLDS1|PHI":"CIN","2010|NLDS2|ATL":"SFN","2010|NLDS2|SFN":"ATL","2010|WS|SFN":"TEX","2010|WS|TEX":"SFN","2011|ALCS|DET":"TEX","2011|ALCS|TEX":"DET","2011|ALDS1|DET":"NYA","2011|ALDS1|NYA":"DET","2011|ALDS2|TBA":"TEX","2011|ALDS2|TEX":"TBA","2011|NLCS|MIL":"SLN","2011|NLCS|SLN":"MIL","2011|NLDS1|PHI":"SLN","2011|NLDS1|SLN":"PHI","2011|NLDS2|ARI":"MIL","2011|NLDS2|MIL":"ARI","2011|WS|SLN":"TEX","2011|WS|TEX":"SLN","2012|ALCS|DET":"NYA","2012|ALCS|NYA":"DET","2012|ALDS1|BAL":"NYA","2012|ALDS1|NYA":"BAL","2012|ALDS2|DET":"OAK","2012|ALDS2|OAK":"DET","2012|ALWC|BAL":"TEX","2012|ALWC|TEX":"BAL","2012|NLCS|SFN":"SLN","2012|NLCS|SLN":"SFN","2012|NLDS1|SLN":"WAS","2012|NLDS1|WAS":"SLN","2012|NLDS2|CIN":"SFN","2012|NLDS2|SFN":"CIN","2012|NLWC|ATL":"SLN","2012|NLWC|SLN":"ATL","2012|WS|DET":"SFN","2012|WS|SFN":"DET","2013|ALCS|BOS":"DET","2013|ALCS|DET":"BOS","2013|ALDS1|BOS":"TBA","2013|ALDS1|TBA":"BOS","2013|ALDS2|DET":"OAK","2013|ALDS2|OAK":"DET","2013|ALWC|CLE":"TBA","2013|ALWC|TBA":"CLE","2013|NLCS|LAN":"SLN","2013|NLCS|SLN":"LAN","2013|NLDS1|PIT":"SLN","2013|NLDS1|SLN":"PIT","2013|NLDS2|ATL":"LAN","2013|NLDS2|LAN":"ATL","2013|NLWC|CIN":"PIT","2013|NLWC|PIT":"CIN","2013|WS|BOS":"SLN","2013|WS|SLN":"BOS","2014|ALCS|BAL":"KCA","2014|ALCS|KCA":"BAL","2014|ALDS1|KCA":"LAA","2014|ALDS1|LAA":"KCA","2014|ALDS2|BAL":"DET","2014|ALDS2|DET":"BAL","2014|ALWC|KCA":"OAK","2014|ALWC|OAK":"KCA","2014|NLCS|SFN":"SLN","2014|NLCS|SLN":"SFN","2014|NLDS1|SFN":"WAS","2014|NLDS1|WAS":"SFN","2014|NLDS2|LAN":"SLN","2014|NLDS2|SLN":"LAN","2014|NLWC|PIT":"SFN","2014|NLWC|SFN":"PIT","2014|WS|KCA":"SFN","2014|WS|SFN":"KCA","2015|ALCS|KCA":"TOR","2015|ALCS|TOR":"KCA","2015|ALDS1|HOU":"KCA","2015|ALDS1|KCA":"HOU","2015|ALDS2|TEX":"TOR","2015|ALDS2|TOR":"TEX","2015|ALWC|HOU":"NYA","2015|ALWC|NYA":"HOU","2015|NLCS|CHN":"NYN","2015|NLCS|NYN":"CHN","2015|NLDS1|CHN":"SLN","2015|NLDS1|SLN":"CHN","2015|NLDS2|LAN":"NYN","2015|NLDS2|NYN":"LAN","2015|NLWC|CHN":"PIT","2015|NLWC|PIT":"CHN","2015|WS|KCA":"NYN","2015|WS|NYN":"KCA","2016|ALCS|CLE":"TOR","2016|ALCS|TOR":"CLE","2016|ALDS1|TEX":"TOR","2016|ALDS1|TOR":"TEX","2016|ALDS2|BOS":"CLE","2016|ALDS2|CLE":"BOS","2016|ALWC|BAL":"TOR","2016|ALWC|TOR":"BAL","2016|NLCS|CHN":"LAN","2016|NLCS|LAN":"CHN","2016|NLDS1|CHN":"SFN","2016|NLDS1|SFN":"CHN","2016|NLDS2|LAN":"WAS","2016|NLDS2|WAS":"LAN","2016|NLWC|NYN":"SFN","2016|NLWC|SFN":"NYN","2016|WS|CHN":"CLE","2016|WS|CLE":"CHN","2017|ALCS|HOU":"NYA","2017|ALCS|NYA":"HOU","2017|ALDS1|CLE":"NYA","2017|ALDS1|NYA":"CLE","2017|ALDS2|BOS":"HOU","2017|ALDS2|HOU":"BOS","2017|ALWC|MIN":"NYA","2017|ALWC|NYA":"MIN","2017|NLCS|CHN":"LAN","2017|NLCS|LAN":"CHN","2017|NLDS1|ARI":"LAN","2017|NLDS1|LAN":"ARI","2017|NLDS2|CHN":"WAS","2017|NLDS2|WAS":"CHN","2017|NLWC|ARI":"COL","2017|NLWC|COL":"ARI","2017|WS|HOU":"LAN","2017|WS|LAN":"HOU","2018|ALCS|BOS":"HOU","2018|ALCS|HOU":"BOS","2018|ALDS1|BOS":"NYA","2018|ALDS1|NYA":"BOS","2018|ALDS2|CLE":"HOU","2018|ALDS2|HOU":"CLE","2018|ALWC|NYA":"OAK","2018|ALWC|OAK":"NYA","2018|NLCS|LAN":"MIL","2018|NLCS|MIL":"LAN","2018|NLDS1|COL":"MIL","2018|NLDS1|MIL":"COL","2018|NLDS2|ATL":"LAN","2018|NLDS2|LAN":"ATL","2018|NLWC|CHN":"COL","2018|NLWC|COL":"CHN","2018|WS|BOS":"LAN","2018|WS|LAN":"BOS","2019|ALCS|HOU":"NYA","2019|ALCS|NYA":"HOU","2019|ALDS1|HOU":"TBA","2019|ALDS1|TBA":"HOU","2019|ALDS2|MIN":"NYA","2019|ALDS2|NYA":"MIN","2019|ALWC|OAK":"TBA","2019|ALWC|TBA":"OAK","2019|NLCS|SLN":"WAS","2019|NLCS|WAS":"SLN","2019|NLDS1|LAN":"WAS","2019|NLDS1|WAS":"LAN","2019|NLDS2|ATL":"SLN","2019|NLDS2|SLN":"ATL","2019|NLWC|MIL":"WAS","2019|NLWC|WAS":"MIL","2019|WS|HOU":"WAS","2019|WS|WAS":"HOU","2020|ALCS|HOU":"TBA","2020|ALCS|TBA":"HOU","2020|ALDS1|NYA":"TBA","2020|ALDS1|TBA":"NYA","2020|ALDS2|HOU":"OAK","2020|ALDS2|OAK":"HOU","2020|ALWC1|TBA":"TOR","2020|ALWC1|TOR":"TBA","2020|ALWC2|CLE":"NYA","2020|ALWC2|NYA":"CLE","2020|ALWC3|HOU":"MIN","2020|ALWC3|MIN":"HOU","2020|ALWC4|CHA":"OAK","2020|ALWC4|OAK":"CHA","2020|NLCS|ATL":"LAN","2020|NLCS|LAN":"ATL","2020|NLDS1|LAN":"SDN","2020|NLDS1|SDN":"LAN","2020|NLDS2|ATL":"MIA","2020|NLDS2|MIA":"ATL","2020|NLWC1|LAN":"MIL","2020|NLWC1|MIL":"LAN","2020|NLWC2|SDN":"SLN","2020|NLWC2|SLN":"SDN","2020|NLWC3|CHN":"MIA","2020|NLWC3|MIA":"CHN","2020|NLWC4|ATL":"CIN","2020|NLWC4|CIN":"ATL","2020|WS|LAN":"TBA","2020|WS|TBA":"LAN","2021|ALCS|BOS":"HOU","2021|ALCS|HOU":"BOS","2021|ALDS1|CHA":"HOU","2021|ALDS1|HOU":"CHA","2021|ALDS2|BOS":"TBA","2021|ALDS2|TBA":"BOS","2021|ALWC|BOS":"NYA","2021|ALWC|NYA":"BOS","2021|NLCS|ATL":"LAN","2021|NLCS|LAN":"ATL","2021|NLDS1|ATL":"MIL","2021|NLDS1|MIL":"ATL","2021|NLDS2|LAN":"SFN","2021|NLDS2|SFN":"LAN","2021|NLWC|LAN":"SLN","2021|NLWC|SLN":"LAN","2021|WS|ATL":"HOU","2021|WS|HOU":"ATL","2022|ALCS|HOU":"NYA","2022|ALCS|NYA":"HOU","2022|ALDS1|CLE":"NYA","2022|ALDS1|NYA":"CLE","2022|ALDS2|HOU":"SEA","2022|ALDS2|SEA":"HOU","2022|ALWC1|CLE":"TBA","2022|ALWC1|TBA":"CLE","2022|ALWC2|SEA":"TOR","2022|ALWC2|TOR":"SEA","2022|NLCS|PHI":"SDN","2022|NLCS|SDN":"PHI","2022|NLDS1|ATL":"PHI","2022|NLDS1|PHI":"ATL","2022|NLDS2|LAN":"SDN","2022|NLDS2|SDN":"LAN","2022|NLWC1|NYN":"SDN","2022|NLWC1|SDN":"NYN","2022|NLWC2|PHI":"SLN","2022|NLWC2|SLN":"PHI","2022|WS|HOU":"PHI","2022|WS|PHI":"HOU","2023|ALCS|HOU":"TEX","2023|ALCS|TEX":"HOU","2023|ALDS1|BAL":"TEX","2023|ALDS1|TEX":"BAL","2023|ALDS2|HOU":"MIN","2023|ALDS2|MIN":"HOU","2023|ALWC1|TBA":"TEX","2023|ALWC1|TEX":"TBA","2023|ALWC2|MIN":"TOR","2023|ALWC2|TOR":"MIN","2023|NLCS|ARI":"PHI","2023|NLCS|PHI":"ARI","2023|NLDS1|ATL":"PHI","2023|NLDS1|PHI":"ATL","2023|NLDS2|ARI":"LAN","2023|NLDS2|LAN":"ARI","2023|NLWC1|ARI":"MIL","2023|NLWC1|MIL":"ARI","2023|NLWC2|MIA":"PHI","2023|NLWC2|PHI":"MIA","2023|WS|ARI":"TEX","2023|WS|TEX":"ARI","2024|ALCS|CLE":"NYA","2024|ALCS|NYA":"CLE","2024|ALDS1|CLE":"DET","2024|ALDS1|DET":"CLE","2024|ALDS2|KCA":"NYA","2024|ALDS2|NYA":"KCA","2024|ALWC1|DET":"HOU","2024|ALWC1|HOU":"DET","2024|ALWC2|BAL":"KCA","2024|ALWC2|KCA":"BAL","2024|NLCS|LAN":"NYN","2024|NLCS|NYN":"LAN","2024|NLDS1|NYN":"PHI","2024|NLDS1|PHI":"NYN","2024|NLDS2|LAN":"SDN","2024|NLDS2|SDN":"LAN","2024|NLWC1|MIL":"NYN","2024|NLWC1|NYN":"MIL","2024|NLWC2|ATL":"SDN","2024|NLWC2|SDN":"ATL","2024|WS|LAN":"NYA","2024|WS|NYA":"LAN","2025|ALCS|SEA":"TOR","2025|ALCS|TOR":"SEA","2025|ALDS1|NYA":"TOR","2025|ALDS1|TOR":"NYA","2025|ALDS2|DET":"SEA","2025|ALDS2|SEA":"DET","2025|ALWC1|CLE":"DET","2025|ALWC1|DET":"CLE","2025|ALWC2|BOS":"NYA","2025|ALWC2|NYA":"BOS","2025|NLCS|LAN":"MIL","2025|NLCS|MIL":"LAN","2025|NLDS1|CHN":"MIL","2025|NLDS1|MIL":"CHN","2025|NLDS2|LAN":"PHI","2025|NLDS2|PHI":"LAN","2025|NLWC1|CIN":"LAN","2025|NLWC1|LAN":"CIN","2025|NLWC2|CHN":"SDN","2025|NLWC2|SDN":"CHN","2025|WS|LAN":"TOR","2025|WS|TOR":"LAN"}')
+$voteArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'award-voting.zip'))
+$teamCareerArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'career-teams.zip'))
+$options=New-Object Windows.Forms.TableLayoutPanel
+$options.AutoSize=$true
+$options.AutoSizeMode='GrowAndShrink'
+$options.Anchor='Right'
+$options.Padding=[Windows.Forms.Padding]::new(6,2,6,2)
+$options.BackColor=$script:theme19.Tools
+$options.ColumnCount=4
+$options.RowCount=2
+$options.Controls.Add($replay,0,0)
+$options.Controls.Add($replayOnly,1,0)
+$options.Controls.Add($byTeam,0,1)
+$options.Controls.Add($scope,1,1)
+$options.Controls.Add($showUniform,2,1)
+$showStory=New-Object Windows.Forms.CheckBox
+$showStory.Text='Replay insight'
+$showStory.AutoSize=$true
+$showStory.Font=$uiFont
+$showStory.Checked=$true
+$showStory.Visible=$false
+$showStory.Add_CheckedChanged({ Update-Card })
+$options.Controls.Add($showStory,2,0)
+$showNick=New-Object Windows.Forms.CheckBox
+$showNick.Text='Nicknames'
+$showNick.AutoSize=$true
+$showNick.Font=$uiFont
+$showNick.Checked=$true
+$showNick.Add_CheckedChanged({ Update-Card })
+$options.Controls.Add($showNick,3,0)
+foreach ($option in $options.Controls) {
+    $option.Dock='None'
+    $option.Anchor='Left'
+    $option.Margin=[Windows.Forms.Padding]::new(5,2,5,2)
+}
+# Keep the checkbox state and change handlers on a detached panel. Hiding its parent would mask per-tab visibility.
+$toolbar.BackColor = $script:theme19.Canvas
+$status.BackColor = [Drawing.Color]::FromArgb(14,42,77)
+$status.ForeColor = [Drawing.Color]::White
+$details = New-Object Windows.Forms.Button
+$details.Text = 'Player bio & honors'
+$details.UseMnemonic = $false
+$details.AutoSize = $true
+$details.Dock = 'Left'
+$bioExtras = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bio-extras.json')))
+$familyCredit = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Retrosheet-credit.txt') -TotalCount 1)
+function Get-BaseballFamily($id,$limit) {
+    foreach ($link in $bioExtras.family[$id]) {
+        $person = $bioExtras.persons[$link[0]]
+        $known = @($person[2] | Where-Object { [int]$_[0] -le $limit })
+        if ($limit -lt 9999 -and !$known.Count) { continue }
+        $debut = if ($known.Count) { " · $($known[0][0]) debut" }
+        [pscustomobject]@{ Label="$($link[1]) · $($person[0])$debut"; Person=$person }
+    }
+}
+function Get-FamilyProfile($member,$limit) {
+    $p = $member.Person
+    $lines = @($member.Label,'')
+    foreach ($role in $p[2]) {
+        if ([int]$role[0] -le $limit) { $lines += "$($role[1]) debut · $($role[0])" }
+    }
+    if ($p[1]) {
+        foreach ($section in 'Batting','Pitching') {
+            $key = if ($section -eq 'Batting') { $p[1] } else { "pitch/$($p[1])" }
+            if (!$history.GetEntry($key)) { continue }
+            $shown = @(foreach ($row in $json.DeserializeObject((Read-Entry $key))) {
+                if ($row[0] -eq 'Career' -or [int]$row[0] -gt $limit -or $row[2] -eq 'Total') { continue }
+                if ($section -eq 'Batting') { "$($row[0])  $($row[2])  ·  $($row[4]) G  ·  $($row[7]) H  ·  $($row[10]) HR" }
+                else { "$($row[0])  $($row[2])  ·  $($row[4])–$($row[5])  ·  $($row[7]) ERA  ·  $($row[14]) IP" }
+            })
+            if ($shown.Count) { $lines += @('',$section) + $shown }
+        }
+    }
+    ($lines + @('',$familyCredit)) -join [Environment]::NewLine
+}
+function Edit-PlayerNames15([string]$who15,[string]$label15) {
+    $path15=Join-Path $PSScriptRoot 'nickname-overrides.csv'
+    $win15=New-Object Windows.Forms.Form
+    try {
+        $win15.Text="Nicknames · $label15 ($who15)"
+        $win15.Font=[Drawing.Font]::new('Segoe UI',11)
+        $win15.StartPosition='CenterParent'
+        $win15.ClientSize=[Drawing.Size]::new(580,340)
+        $win15.MinimumSize=$win15.Size
+        $win15.Padding=[Windows.Forms.Padding]::new(14)
+        $hint15=New-Object Windows.Forms.Label
+        $hint15.Text='One nickname per line. The first appears in the header. Move lines to reorder. Use Restore defaults to preview the packaged list.'
+        $hint15.Dock='Top'
+        $hint15.Height=3*$win15.Font.Height+8
+        $box15=New-Object Windows.Forms.TextBox
+        $box15.Multiline=$true
+        $box15.WordWrap=$false
+        $box15.ScrollBars='Both'
+        $box15.Dock='Fill'
+        $box15.AcceptsReturn=$true
+        $hide15=New-Object Windows.Forms.CheckBox
+        $hide15.Dock='Bottom'
+        $hide15.Height=2*$win15.Font.Height
+        $hide15.Text='Hide nicknames for this player'
+        $hide15.Add_CheckedChanged({ $box15.Enabled=!$hide15.Checked })
+        $defaults15=@($script:nickDb[$who15] | Where-Object { $_ })
+        $box15.Lines=[string[]]$defaults15
+        if ($script:nickOverrides.ContainsKey($who15)) {
+            $saved15=@($script:nickOverrides[$who15])
+            if ($saved15.Count) { $box15.Lines=[string[]]$saved15 }
+            else { $hide15.Checked=$true }
+        }
+        $bar15=New-Object Windows.Forms.FlowLayoutPanel
+        $bar15.Dock='Bottom'
+        $bar15.AutoSize=$true
+        foreach ($caption15 in 'Save','Cancel','Restore defaults') {
+            $btn15=New-Object Windows.Forms.Button
+            $btn15.Text=$caption15
+            $btn15.AutoSize=$true
+            $btn15.Padding=[Windows.Forms.Padding]::new(8,2,8,2)
+            if ($caption15 -eq 'Save') { $btn15.DialogResult='OK' }
+            elseif ($caption15 -eq 'Cancel') { $btn15.DialogResult='Cancel'; $win15.CancelButton=$btn15 }
+            else { $btn15.Add_Click({ $hide15.Checked=$false; $box15.Lines=[string[]]$defaults15 }) }
+            $bar15.Controls.Add($btn15)
+        }
+        foreach ($ctl15 in $box15,$hint15,$hide15,$bar15) { $win15.Controls.Add($ctl15) }
+        Set-Dialog19 $win15
+    while ($win15.ShowDialog($form) -eq 'OK') {
+            $temp15=$null
+            try {
+                $names15=@($box15.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                $value15=$names15 -join '|'
+                if ($hide15.Checked) { $value15='-' }
+                elseif ($value15 -ceq ($defaults15 -join '|')) { $value15='' }
+                else {
+                    if (!$value15) { throw 'Choose Hide or Restore defaults to clear the list.' }
+                    $used15=@(Convert-NameKey $label15)
+                    foreach ($token15 in ($label15 -split '\s+')) { $used15+=(Convert-NameKey $token15) }
+                    foreach ($item15 in $names15) {
+                        $key15=Convert-NameKey $item15
+                        if (!$key15 -or $item15.Length -gt 60 -or $item15 -match '[|\x00-\x1f]|^[=+@-]' -or $used15 -contains $key15) { throw "Check '$item15'. Use unique nicknames up to 60 characters, without pipes, formula prefixes or repeats of the player name." }
+                        $used15+=$key15
+                    }
+                }
+                $exists15=[IO.File]::Exists($path15)
+                $rows15=@()
+                if ($exists15) {
+                    $original15=[IO.File]::ReadAllText($path15)
+                    if ($original15 -notmatch '^"?PlayerID"?,"?Nicknames"?(\r?\n|$)') { throw 'Unexpected CSV header. Check nickname-overrides.csv.' }
+                    $rows15=@(Import-Csv -LiteralPath $path15 -Encoding UTF8 -ErrorAction Stop | Where-Object { ([string]$_.PlayerID).Trim() -ne $who15 })
+                }
+                if ($value15) { $rows15+=[pscustomobject]@{PlayerID=$who15;Nicknames=$value15} }
+                $temp15=Join-Path $PSScriptRoot ([IO.Path]::GetRandomFileName())
+                if ($rows15.Count) { $rows15 | Export-Csv -LiteralPath $temp15 -NoTypeInformation -Encoding UTF8 -ErrorAction Stop }
+                else { [IO.File]::WriteAllText($temp15,'PlayerID,Nicknames'+[Environment]::NewLine) }
+                if ($exists15) {
+                    if ([IO.File]::ReadAllText($path15) -cne $original15) { throw 'Overrides changed during save. Please retry.' }
+                    [IO.File]::Replace($temp15,$path15,($path15+'.bak'))
+                } else { [IO.File]::Move($temp15,$path15) }
+                if (!$value15) { $script:nickOverrides.Remove($who15) }
+                elseif ($value15 -eq '-') { $script:nickOverrides[$who15]=@() }
+                else { $script:nickOverrides[$who15]=$names15 }
+                $script:lastKey=''
+                break
+            } catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'Nicknames could not be saved') }
+            finally { if ($temp15 -and [IO.File]::Exists($temp15)) { Remove-Item -LiteralPath $temp15 -ErrorAction SilentlyContinue } }
+        }
+    } finally { $win15.Dispose() }
+}
+$details.Add_Click({
+    $dialog = New-Object Windows.Forms.Form
+    $dialog.Text = $status.Text.Trim()
+    $dialog.StartPosition = 'CenterParent'
+    $dialog.Size = [Drawing.Size]::new([int]($form.Width * 0.85),[int]($screen.Height * 0.50))
+    $text = New-Object Windows.Forms.TextBox
+    $text.Multiline = $true
+    $text.ReadOnly = $true
+    $text.Font = $tableFont
+    $text.ScrollBars = 'Vertical'
+    $text.Dock = 'Fill'
+    $text.Text = $script:profileText
+    $text.Select(0,0)
+    $dialog.Controls.Add($text)
+    $edit15=New-Object Windows.Forms.Button
+    $edit15.Text='Edit nicknames...'
+    $edit15.Dock='Bottom'
+    $edit15.Font=$uiFont
+    $edit15.Height=2*$uiFont.Height+8
+    $edit15.DialogResult='Retry'
+    $edit15.Enabled=[bool]$script:nickPlayerId
+    $dialog.Controls.Add($edit15)
+    $members = @($script:visibleFamily)
+    if ($members.Count) {
+        $picker = New-Object Windows.Forms.ComboBox
+        $picker.DropDownStyle = 'DropDownList'
+        $picker.Dock = 'Top'
+        $picker.Font = $tableFont
+        [void]$picker.Items.Add($dialog.Text + ' · Bio & honors')
+        foreach ($m in $members) { [void]$picker.Items.Add($m.Label) }
+        $picker.SelectedIndex = 0
+        $picker.Add_SelectedIndexChanged({
+            $edit15.Enabled=($picker.SelectedIndex -eq 0 -and [bool]$script:nickPlayerId)
+            if ($picker.SelectedIndex -eq 0) { $text.Text=$script:profileText }
+            else { $text.Text=Get-FamilyProfile $members[($picker.SelectedIndex-1)] $script:bioLimit }
+            $text.Select(0,0)
+        })
+        $dialog.Controls.Add($picker)
+    }
+    Set-Dialog19 $dialog
+    $timer.Stop()
+    try {
+        if ($dialog.ShowDialog($form) -eq 'Retry') { Edit-PlayerNames15 $script:nickPlayerId $dialog.Text }
+    } finally { $dialog.Dispose(); $timer.Start() }
+    if (!$script:lastKey) { Update-Card }
+})
+$web = New-Object Windows.Forms.Button
+$web.Text = 'Baseball-Reference'
+$web.AutoSize = $true
+$web.Dock = 'Left'
+$web.Add_Click({ if ($script:reference -match '^[a-z0-9]+$') { Start-Process ("https://www.baseball-reference.com/players/{0}/{1}.shtml" -f $script:reference[0],$script:reference) } })
+$actions = New-Object Windows.Forms.FlowLayoutPanel
+$actions.Dock = 'Right'
+$actions.AutoSize = $true
+$actions.WrapContents = $false
+$actions.Controls.Add($details)
+$actions.Controls.Add($web)
+$identityBar = New-Object Windows.Forms.Panel
+$identityBar.Dock = 'Top'
+$identityBar.BackColor = $script:theme19.Canvas
+$identityBar.Controls.Add($bio)
+$bio.Dock = 'Fill'
+$bio.Font = [Drawing.Font]::new('Segoe UI',[single]($fontPixels * 1.25),'Bold','Pixel')
+$identityBar.Controls.Add($actions)
+$identityBar.Height = [Math]::Max($bio.Font.Height + 14,$uiFont.Height + 26)
+$summary.BackColor = $script:theme19.Canvas
+foreach ($label in @($bio,$summary,$status)) { $label.Padding = [Windows.Forms.Padding]::new(12,0,6,0) }
+$web.Visible = $false
+$details.Visible = $false
+$buttons = @{}
+foreach ($view in 'batting','pitching','fielding','postseason','transactions','honors','award voting','milestones') {
+    $button = New-Object Windows.Forms.Button
+    $button.Text = (Get-Culture).TextInfo.ToTitleCase($view)
+    $button.Tag = $view
+    $button.Dock = 'None'
+    $button.AutoSize = $true
+    $button.Visible = $false
+    $button.Add_Click({ param($sender,$eventArgs) $script:mode = $sender.Tag; Update-Card })
+    $nav.Controls.Add($button)
+    $buttons[$view] = $button
+}
+$switchPost=New-Object Windows.Forms.Button
+$switchPost.AutoSize=$true
+$switchPost.Dock='Right'
+$switchPost.Visible=$false
+$switchPost.Add_Click({
+    $script:discipline=if ($script:discipline -eq 'Pitching') { 'Batting' } else { 'Pitching' }
+    Update-Card
+})
+$nav.Controls.Add($switchPost)
+foreach ($control in (@($nav.Controls) + @($actions.Controls))) {
+    $control.Font = $uiFont
+    $control.Margin = [Windows.Forms.Padding]::new(4)
+    if ($control -is [Windows.Forms.Button]) {
+        $control.FlatStyle = 'Flat'
+        $control.FlatAppearance.BorderColor = $script:theme19.Border
+        $control.BackColor = $script:theme19.Canvas
+        $control.Padding = [Windows.Forms.Padding]::new(6,2,6,2)
+    }
+}
+$navFont16=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.41),'Bold','Pixel')
+$toolsFont16=[Drawing.Font]::new('Segoe UI Semibold',[single]($fontPixels*1.36),'Regular','Pixel')
+$switchPost.Font=$toolsFont16
+foreach ($tab in $buttons.Values) {
+    [Navigation219]::Tab($tab)
+    $tab.Font=$navFont16
+    $tab.AutoSizeMode='GrowAndShrink'
+    $tab.FlatAppearance.BorderSize=0
+    $tab.Padding=[Windows.Forms.Padding]::new(10,5,10,7)
+    $tab.Margin=[Windows.Forms.Padding]::new(2)
+}
+$milestones = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'milestones.zip'))
+$grid.Add_CellContentClick({
+    param($sender,$eventArgs)
+    if ($script:mode -ne 'milestones' -or $eventArgs.RowIndex -lt 0 -or $eventArgs.ColumnIndex -ne 1) { return }
+    $url = $grid.Rows[$eventArgs.RowIndex].Cells[1].Tag
+    if ($url -match '^https://(www\.)?retrosheet\.org/boxesetc/[0-9]{4}/B[A-Za-z0-9]+\.htm$') { Start-Process $url }
+})
+
+function Show-Milestones($playerId,$cutoff,$selectedYear) {
+    $grid.Columns.Clear()
+    foreach ($label in 'Section','Date','Milestone','Career total','Needed','Game detail') {
+        [void]$grid.Columns.Add($label,$label)
+        $grid.Columns[$label].SortMode = 'NotSortable'
+        $grid.Columns[$label].DefaultCellStyle.Alignment = 'MiddleLeft'
+    }
+    $grid.Columns['Career total'].DefaultCellStyle.Alignment = 'MiddleRight'
+    $grid.Columns['Needed'].DefaultCellStyle.Alignment = 'MiddleRight'
+    $entry = $milestones.GetEntry($playerId)
+    if (!$entry) {
+        [void]$grid.Rows.Add([object[]]@('','', 'No recorded milestones','','',''))
+        return
+    }
+    $reader = [IO.StreamReader]::new($entry.Open())
+    try { $data = $json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+    $labels = @('hits','home runs','stolen bases','wins','strikeouts','saves')
+    $firsts = @('First hit','First home run','First stolen base','First win','First pitching strikeout','First save')
+    $steps = @(
+        ,@(1,100,500,1000,1500,2000,2500,3000,3500,4000,4500,5000,5500,6000)
+        ,@(1,50,100,200,300,400,500,600,700,800,900,1000)
+        ,@(1,50,100,200,300,400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,1600)
+        ,@(1,50,100,150,200,250,300,350,400,450,500,550,600)
+        ,@(1,100,500,1000,1500,2000,2500,3000,3500,4000,4500,5000,5500,6000,6500)
+        ,@(1,50,100,200,300,400,500,600,700,800)
+    )
+    $totals = @($null,$null,$null,$null,$null,$null)
+    foreach ($y in ($data[0].Keys | Sort-Object)) {
+        if ([int]$y -gt $cutoff) { break }
+        for ($j=0; $j -lt 6; $j++) {
+            $v = $data[0][$y][$j]
+            if ($null -ne $v) { $totals[$j] = $v }
+        }
+    }
+    for ($j=0; $j -lt 6; $j++) {
+        if ($null -eq $totals[$j] -or $totals[$j] -le 0) { continue }
+        foreach ($target in $steps[$j]) {
+            if ($target -gt $totals[$j]) {
+                [void]$grid.Rows.Add([object[]]@('Approaching','',('{0:N0} {1}' -f $target,$labels[$j]),('{0:N0}' -f $totals[$j]),('{0:N0}' -f ($target-$totals[$j])), ''))
+                break
+            }
+        }
+    }
+    foreach ($item in $data[1]) {
+        if ([int]$item[0] -gt $cutoff) { continue }
+        $j = [int]$item[2]
+        $title = if ($item[3] -eq 1) { $firsts[$j] } else { '{0:N0} {1}' -f $item[3],$labels[$j] }
+        $rowIndex = $grid.Rows.Add([object[]]@('Reached',$item[1],$title,'','',$item[5]))
+        $row = $grid.Rows[$rowIndex]
+        if ($item[0] -eq $selectedYear) { $row.DefaultCellStyle.BackColor = $script:theme19.Current }
+        if ($item[4]) {
+            $link = New-Object Windows.Forms.DataGridViewLinkCell
+            $link.Value = $item[1]
+            $link.Tag = $item[4]
+            $row.Cells[1] = $link
+        }
+    }
+    if (!$grid.Rows.Count) { [void]$grid.Rows.Add([object[]]@('','','No recorded milestones in this range','','','')) }
+}
+
+$script:gridSorts=@{}
+$script:markedSeasons=@{}
+$script:statView=$null
+function Get-StatSortValue($value,[string]$column) {
+    $text=([string]$value).Trim()
+    if (!$text -or $text -in '-','—') { return $null }
+    if ($column -in 'Team','Opp','Lg','Pos','Round','Awards','Years') { return $text }
+    $text=($text -replace '[★*%]','').Trim()
+    if ($column -in 'IP','Inn' -and $text -match '^(\d+)(?:\.([012]))?$') {
+        return 3*[int]$Matches[1]+[int]$Matches[2]
+    }
+    $number=0.0
+    if ([double]::TryParse($text,[Globalization.NumberStyles]::Float,[cultureinfo]::InvariantCulture,[ref]$number)) { return $number }
+    return $null
+}
+function Apply-StatOrder {
+    $state=$script:gridSorts[$script:statView]
+    $groups=$script:statBlocks
+    if ($state -and $grid.Columns.Contains($state.Column)) {
+        $col=$grid.Columns[$state.Column]
+        foreach ($block in $groups) {
+            $raw=$block.Anchor.Cells[$col.Index].Value
+            if ($null -ne $block.FullSeason -and $col.Index -lt $block.FullSeason.Length) {
+                $raw=$block.FullSeason[$col.Index]
+            }
+            $block.Value=Get-StatSortValue $raw $col.Name
+        }
+        $groups=@($groups | Sort-Object @{Expression={ $null -eq $_.Value }},@{Expression={ $_.Value };Descending=$state.Desc},Order)
+        $col.HeaderCell.SortGlyphDirection=if ($state.Desc) { 'Descending' } else { 'Ascending' }
+    }
+    $ordered=[Collections.Generic.List[Windows.Forms.DataGridViewRow]]::new()
+    foreach ($block in $groups) { $ordered.AddRange($block.Rows) }
+    $ordered.AddRange($script:statFooters)
+    if ($ordered.Count) {
+        $sortedOffset=$grid.HorizontalScrollingOffset
+        $grid.CurrentCell=$null
+        $grid.Rows.Clear()
+        $grid.Rows.AddRange($ordered.ToArray())
+        $grid.CurrentCell=$null
+        if ($script:gridReady) { $grid.HorizontalScrollingOffset=$sortedOffset }
+        $grid.ClearSelection()
+        $grid.RefreshTools()
+    }
+}
+function Set-WarLegend198 {
+    if ($null -eq $script:heatLegend198) { New-WarLegend198 }
+    $heatLegend198.BackColor=$script:theme19.Canvas
+    $heatLegend198.ForeColor=$form.ForeColor
+    $heatLegend198.Controls[0].BackColor=$script:theme19.Canvas
+    $base198=@('#FCE4E4','#FCEBD9','#FFF8D6','#DCF2DF','#D9EBFF')
+    $strong198=@('#F4B6B6','#FAD7AA','#FFF0B3','#B7E4C7','#9AC7F5')
+    if ($script:dark19) {
+        $base198=@('#52282F','#50351F','#48411C','#184637','#1B385A')
+        $strong198=@('#793440','#704322','#62541C','#205D43','#254F80')
+    }
+    $script:base198=@()
+    $script:strong198=@()
+    for ($j198=0;$j198 -lt 5;$j198++) {
+        $script:base198+=[Drawing.ColorTranslator]::FromHtml($base198[$j198])
+        $script:strong198+=[Drawing.ColorTranslator]::FromHtml($strong198[$j198])
+        $chip=$heatLegend198.Controls[$j198+1]
+        $chip.BackColor=if ($script:heat198 -eq 2) { $script:base198[$j198] } else { $script:strong198[$j198] }
+    }
+    $heatLegend198.Visible=$true
+}
+function Set-WarHeat198($line198,$yr198,$team198,$active198) {
+    $warCell198=$line198.Cells['bWAR']
+    $raw198=([string]$warCell198.Value).Trim().Replace(',','.').Replace('−','-')
+    if ($raw198 -notmatch '^[+-]?\d+(?:\.\d+)?$') { return }
+    $v198=[Math]::Round([double]::Parse($raw198,[Globalization.CultureInfo]::InvariantCulture),1)
+    $tier198=if ($v198 -lt 0) { 0 } elseif ($v198 -lt 2) { 1 } elseif ($v198 -lt 5) { 2 } elseif ($v198 -lt 8) { 3 } else { 4 }
+    $warCell198.ToolTipText="$raw198 bWAR · $yr198 $team198`n$($heatLegend198.Controls[$tier198+1].Text)"
+    $warCell198.Style.Font=$script:statBoldFont
+    $line198.Tag.Heat=$script:strong198[$tier198]
+    $warCell198.Style.BackColor=$line198.Tag.Heat
+    if ($script:heat198 -eq 2) {
+        $line198.DefaultCellStyle.BackColor=$script:base198[$tier198]
+        $line198.Tag.Original=$script:base198[$tier198]
+        $line198.Tag.Blue=([int]$yr198 -eq $active198)
+        $line198.Tag.Purple=($team198 -eq 'Total')
+        if ($line198.Tag.Purple) { $line198.DefaultCellStyle.Font=$script:statBoldFont }
+    }
+}
+function Initialize-StatRows([int]$currentYear) {
+    $teamView=$byTeam.Checked -and $script:mode -ne 'postseason'
+    $script:statView="$script:mode|$teamView"
+    if ($script:mode -eq 'postseason') { $script:statView+="|$script:discipline" }
+    $script:statBlocks=[Collections.ArrayList]::new()
+    $script:statFooters=[Collections.Generic.List[Windows.Forms.DataGridViewRow]]::new()
+    $useHeat198=$script:heat198 -gt 0 -and !$teamView -and $script:mode -in 'batting','pitching' -and $grid.Columns.Contains('bWAR')
+    if ($useHeat198) {
+        try { Set-WarLegend198 }
+        catch {
+            $useHeat198=$false
+            $script:heat198=0
+            if ($null -ne $script:heatLegend198) { $heatLegend198.Visible=$false }
+            [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'WAR shading disabled for this session')
+        }
+    }
+    $seasonGroups=@{}
+    $hiddenTotals=@{}
+    if (!$teamView -and $script:mode -in 'batting','pitching' -and $replayOnly.Checked -and $replay.Checked) {
+        foreach ($historyLine in $cardRows) {
+            if ($historyLine[0] -eq $currentYear -and $historyLine[2] -eq 'Total') {
+                $hiddenTotals[[string]$currentYear]=$historyLine
+            }
+        }
+    }
+    $occurrences=@{}
+    foreach ($col in $grid.Columns) {
+        $col.SortMode='Programmatic'
+        if (!$col.ToolTipText) { $col.ToolTipText='Click to sort, reverse, then restore the original order.' }
+    }
+    foreach ($row in $grid.Rows) {
+        $season=if (!$teamView) { ([string]$row.Cells['Season'].Value -replace '★','').Trim() }
+        if ($season -eq 'Career') { $script:statFooters.Add($row); continue }
+        $isReplay=$row.DefaultCellStyle.BackColor -eq $script:theme19.Replay
+        $seasonKey=if ($season -eq 'Replay') { [string]$currentYear } else { $season }
+        $team=[string]$row.Cells['Team'].Value
+        if (!$teamView -and $script:mode -ne 'postseason' -and $season -match '^\d{4}$') {
+            $position=if ($grid.Columns.Contains('Pos')) { $row.Cells['Pos'].Value }
+            $prefix="$script:mode|$seasonKey|$team|$position|$isReplay"
+            $occurrences[$prefix]=1+[int]$occurrences[$prefix]
+            $key="$prefix|$($occurrences[$prefix])"
+            $row.Tag=@{MarkKey=$key; Original=$row.DefaultCellStyle.BackColor}
+            if ($useHeat198 -and !$isReplay) { Set-WarHeat198 $row $season $team $currentYear }
+            if ($script:markedSeasons.ContainsKey($key)) {
+                $row.DefaultCellStyle.BackColor=$script:theme19.Marked
+                if ($row.Tag.Heat) { $row.Cells['bWAR'].Style.BackColor=[Drawing.Color]::Empty }
+            }
+        }
+        $grouped=!$teamView -and $script:mode -in 'batting','pitching'
+        if ($grouped -and $seasonGroups.ContainsKey($seasonKey)) {
+            $block=$seasonGroups[$seasonKey]
+            if ($team -eq 'Total' -and !$isReplay) { $block.Anchor=$row }
+        } else {
+            $block=[pscustomobject]@{Anchor=$row; FullSeason=$null; Rows=[Collections.Generic.List[Windows.Forms.DataGridViewRow]]::new(); Order=$row.Index; Value=$null}
+            [void]$script:statBlocks.Add($block)
+            if ($grouped) { $seasonGroups[$seasonKey]=$block; $block.FullSeason=$hiddenTotals[$seasonKey] }
+        }
+        $block.Rows.Add($row)
+    }
+    if ($script:gridSorts.ContainsKey($script:statView)) { Apply-StatOrder }
+}
+$grid.Add_ColumnHeaderMouseClick({
+    param($sender,$e)
+    if (!$script:statView -or $e.ColumnIndex -lt 0 -or $e.Button -ne 'Left') { return }
+    $column=$grid.Columns[$e.ColumnIndex]
+    $state=$script:gridSorts[$script:statView]
+    foreach ($c in $grid.Columns) { $c.HeaderCell.SortGlyphDirection='None' }
+    if (!$state -or $state.Column -ne $column.Name) {
+        $ascending=$column.Name -in 'Season','Years','Team','Opp','Lg','Pos','Round','Awards'
+        if ($script:mode -eq 'pitching' -or ($script:mode -eq 'postseason' -and $script:discipline -eq 'Pitching')) {
+            $ascending=$ascending -or $column.Name -in 'ERA','FIP','WHIP','BAA','H9','HR9','BB9','BB%'
+        }
+        $script:gridSorts[$script:statView]=@{Column=$column.Name; Desc=!$ascending; Reversed=$false}
+    } elseif (!$state.Reversed) {
+        $state.Desc=!$state.Desc
+        $state.Reversed=$true
+    } else { $script:gridSorts.Remove($script:statView) }
+    Apply-StatOrder
+})
+$grid.Add_CellMouseClick({
+    param($sender,$e)
+    if (!$script:statView -or $e.Button -ne 'Left' -or $e.RowIndex -lt 0 -or $e.ColumnIndex -lt 0) { return }
+    if ($grid.Columns[$e.ColumnIndex].Name -ne 'Season') { return }
+    $row=$grid.Rows[$e.RowIndex]
+    if (!$row.Tag -or !$row.Tag.MarkKey) { return }
+    $key=$row.Tag.MarkKey
+    if ($script:markedSeasons.ContainsKey($key)) {
+        $script:markedSeasons.Remove($key)
+        $row.DefaultCellStyle.BackColor=$row.Tag.Original
+    } else {
+        $script:markedSeasons[$key]=$true
+        $row.DefaultCellStyle.BackColor=$script:theme19.Marked
+    }
+    $grid.ClearSelection()
+    if ($row.Tag.Heat) {
+        $row.Cells['bWAR'].Style.BackColor=if ($script:markedSeasons.ContainsKey($key)) { [Drawing.Color]::Empty } else { $row.Tag.Heat }
+    }
+    $grid.InvalidateRow($e.RowIndex)
+})
+$grid.Add_RowPostPaint({
+    param($sender,$e)
+    $tag=$grid.Rows[$e.RowIndex].Tag
+    if ($tag -and $tag.MarkKey -and $script:markedSeasons.ContainsKey($tag.MarkKey)) {
+        $e.Graphics.FillRectangle([Drawing.Brushes]::DarkGoldenrod,$e.RowBounds.Left,$e.RowBounds.Top,4,$e.RowBounds.Height)
+    } elseif ($tag -and $tag.Heat) {
+        $left198=$e.RowBounds.Left
+        if ($tag.Blue) {
+            $e.Graphics.FillRectangle([Drawing.Brushes]::DodgerBlue,$left198,$e.RowBounds.Top,5,$e.RowBounds.Height)
+            $left198+=5
+        }
+        if ($tag.Purple) { $e.Graphics.FillRectangle([Drawing.Brushes]::MediumPurple,$left198,$e.RowBounds.Top,5,$e.RowBounds.Height) }
+    }
+})
+
+$fieldExtras=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'field-extras.json')))
+function Set-CatcherTotals($gridRow,$records) {
+    if (!$records.Count) {
+        $gridRow.Cells['CS%'].Value=$null
+        return
+    }
+    $pb=0; $sb=0; $cs=0; $knownPB=$true; $knownSB=$true; $knownCS=$true
+    foreach ($rec in $records) {
+        if ($null -eq $rec[2]) { $knownPB=$false } else { $pb+=$rec[2] }
+        if ($null -eq $rec[3]) { $knownSB=$false } else { $sb+=$rec[3] }
+        if ($null -eq $rec[4]) { $knownCS=$false } else { $cs+=$rec[4] }
+    }
+    $gridRow.Cells['PB'].Value=if ($knownPB) { $pb }
+    $gridRow.Cells['SB'].Value=if ($knownSB) { $sb }
+    $gridRow.Cells['CS'].Value=if ($knownCS) { $cs }
+    $gridRow.Cells['CS%'].Value=if ($knownCS -and $knownSB -and ($sb+$cs)) { (100.0*$cs/($sb+$cs)).ToString('0.0',[cultureinfo]::InvariantCulture) }
+}
+function Format-WarLine($modeName,$totals,$peaks,$caption) {
+    $parts=@()
+    $slots=if ($modeName -eq 'pitching') { 2 } elseif ($modeName -eq 'fielding') { 1 } else { 0,1 }
+    foreach ($i in $slots) {
+        if (!$totals[$i]) { continue }
+        $label=@('bWAR','dWAR','Pitching bWAR')[$i]
+        $parts+="$label $($totals[$i])"
+    }
+    if (!$parts.Count) { return '' }
+    $main=@($slots)[0]
+    if (!$totals[$main]) { $main=1 }
+    if ($peaks[$main]) {
+        $stat=if ($main -eq 1) { 'dWAR' } else { 'bWAR' }
+        $bestLabel=if ($totals[$main].EndsWith('*')) { 'Best recorded' } else { 'Best' }
+        $bestText=$peaks[$main] -replace ', (\d{4}, .*)\)$',', …)'
+        $parts+="$bestLabel $stat $bestText"
+    }
+    return "$caption    " + ($parts -join '    ·    ')
+}
+function Set-ClubWar($careerGrid,$modeName,$clubs,$maxYear) {
+    $sets=@{}
+    foreach ($line in $careerGrid.Rows) {
+        $clubName=[string]$line.Cells['Team'].Value
+        if (!$sets.ContainsKey($clubName)) { $sets[$clubName]=@() }
+        $sets[$clubName]+=,$line
+    }
+    foreach ($clubName in $sets.Keys) {
+        $years=$clubs[$clubName]
+        if (!$years) { continue }
+        $last=$years.Keys | Where-Object { [int]$_ -le $maxYear } | Sort-Object -Descending | Select-Object -First 1
+        if ($last) { Set-CareerWar $careerGrid $modeName $years[$last] $sets[$clubName] }
+    }
+}
+function Set-CareerWar($careerGrid,$modeName,$values,$clubRows=$null) {
+    if ($null -ne $clubRows) { $footers=@($clubRows) }
+    else { $footers=@($careerGrid.Rows | Where-Object { $_.Cells['Season'].Value -eq 'Career' }) }
+    if (!$footers.Count) { return }
+    $target=$footers[0]
+    $metrics=@('bWAR','dWAR')
+    if ($modeName -eq 'pitching') { $metrics=@('bWAR') }
+    if ($modeName -eq 'fielding') {
+        $metrics=@('dWAR')
+        $eligible=@($footers | Where-Object { $_.Cells['Pos'].Value -notin 'P','DH','OF' })
+        if (!$eligible.Count) { $eligible=@($footers | Where-Object { $_.Cells['Pos'].Value -eq 'OF' }) }
+        if (!$eligible.Count) { return }
+        $target=$eligible[0]
+        $best=-1.0
+        foreach ($line in $eligible) {
+            $innings=0.0
+            [void][double]::TryParse([string]$line.Cells['Inn'].Value,[Globalization.NumberStyles]::AllowDecimalPoint,[cultureinfo]::InvariantCulture,[ref]$innings)
+            $score=$innings*100000+[int]$line.Cells['G'].Value
+            if ($score -gt $best) { $best=$score; $target=$line }
+        }
+    }
+    foreach ($metric in $metrics) {
+        $slot=if ($metric -eq 'dWAR') { 1 } elseif ($modeName -eq 'pitching') { 2 } else { 0 }
+        $cell=$target.Cells[$metric]
+        $cell.Value=$values[$slot]
+        $detail=if ($slot -eq 1) { 'Overall defensive WAR across all positions, including positional adjustments.' } elseif ($slot -eq 2) { 'Pitching WAR only.' } else { 'Position player WAR including defense. Pitching WAR is separate.' }
+        if ($null -eq $cell.Value) { $detail+=' No verified seasons available.' }
+        elseif (([string]$cell.Value).EndsWith('*')) { $detail+=' * Partial total. One or more seasons lack a verified value.' }
+        $cell.ToolTipText=$detail+' Historical seasons only, rounded after summing.'
+    }
+}
+function Set-Columns($columnEntry) {
+    $grid.Columns.Clear()
+foreach ($c in ((Read-Entry $columnEntry) -split '\|')) {
+    if ($columnEntry -eq 'field-columns' -and $c -eq 'SB%') { $c='CS%' }
+    [void]$grid.Columns.Add($c,$c)
+    $grid.Columns[$c].HeaderCell.Style.Font = $script:statBoldFont
+    $grid.Columns[$c].SortMode = 'NotSortable'
+}
+# Change display order only, preserving the historical row schema.
+$nextWarIndex = $grid.Columns['Lg'].DisplayIndex + 1
+foreach ($warColumn in 'bWAR','dWAR') {
+    if ($grid.Columns.Contains($warColumn)) {
+        $grid.Columns[$warColumn].DisplayIndex = $nextWarIndex
+        $nextWarIndex++
+    }
+}
+if ($grid.Columns.Contains('dWAR')) {
+    $grid.Columns['dWAR'].ToolTipText='Baseball-Reference defensive WAR for the full season or team stint. Shown once on Fielding at the primary position. * indicates partial career coverage. Includes positional adjustment and is already reflected in bWAR.'
+}
+if ($grid.Columns.Contains('bWAR')) {
+    $grid.Columns['bWAR'].ToolTipText='Baseball-Reference Wins Above Replacement for this historical season or team stint. Career sums historical seasons once. * indicates partial coverage. Replay WAR is blank.'
+}
+$grid.Columns['Season'].DefaultCellStyle.Alignment = 'MiddleLeft'
+$grid.Columns['Season'].HeaderCell.Style.Alignment = 'MiddleLeft'
+foreach ($field in 'Team','Lg') { $grid.Columns[$field].DefaultCellStyle.Alignment = 'MiddleCenter' }
+}
+$form.Controls.Add($grid)
+$script:newest210=$false
+$txPanel=[Windows.Forms.Panel]::new()
+$txPanel.Visible=$false
+$txPanel.Dock='Fill'
+$txText=[Windows.Forms.RichTextBox]::new()
+$txText.Dock='Fill'
+$txText.BorderStyle='None'
+$txText.ReadOnly=$true
+$txText.DetectUrls=$false
+$txText.WordWrap=$true
+$txText.ScrollBars='Vertical'
+$txSort=[Windows.Forms.Button]::new()
+$txSort.Dock='Top'
+$txSort.FlatStyle='Flat'
+$txSort.FlatAppearance.BorderSize=0
+$txSort.TextAlign='MiddleLeft'
+$txPanel.Controls.Add($txText)
+$txPanel.Controls.Add($txSort)
+$form.Controls.Add($txPanel)
+$form.Controls.SetChildIndex($txPanel,0)
+function Format-Date210([string]$date210) {
+    $dt=[datetime]::MinValue
+    $culture=[Globalization.CultureInfo]::InvariantCulture
+    foreach ($fmt in 'yyyy-MM-dd','yyyy-MM') {
+        if ([datetime]::TryParseExact($date210,$fmt,$culture,[Globalization.DateTimeStyles]::None,[ref]$dt)) {
+            if ($fmt.Length -eq 7) { return $dt.ToString('MMMM yyyy',$culture) }
+            return $dt.ToString('MMMM d, yyyy',$culture)
+        }
+    }
+    return $date210
+}
+function Join-Names210($people210) {
+    if ($people210.Count -lt 3) { return ($people210 -join ' and ') }
+    return (($people210[0..($people210.Count-2)] -join ', ') + ', and ' + $people210[-1])
+}
+function Format-Move210($m,$cut) {
+    $kind=$m[2]; $src=$m[3]; $dst=$m[4]; $note=$m[5]
+    $line=$kind
+    if ($src) { $line+=" from $src" }
+    if ($dst) { $line+=" to $dst" }
+    $extra=@(); $outgoing=@(); $incoming=@(); $later=@(); $pending=$false
+    $simple=($kind -eq 'Traded' -and $src -and $dst -and $src -ne $dst)
+    if ($m.Length -gt 6) {
+        foreach ($p in $m[6]) {
+            if ($p[0] -gt $cut) { $pending=$true; continue }
+            $extra+=$p[1]
+            $match210=[regex]::Match($p[1],'^(.+?) → (.+?)(?: \((\d{4}-\d\d(?:-\d\d)?)\))?$')
+            $who=$match210.Groups[1].Value; $club=$match210.Groups[2].Value
+            if (!$match210.Success -or $club -notin @($src,$dst)) { $simple=$false; continue }
+            if ($match210.Groups[3].Success) {
+                $when=Format-Date210 $match210.Groups[3].Value
+                $prep210=if ($match210.Groups[3].Length -eq 7) { 'In' } else { 'On' }
+                $later+="$prep210 $when, $club received $who."
+            } elseif ($club -eq $dst) { $outgoing+=$who } else { $incoming+=$who }
+        }
+    }
+    if ($simple) {
+        $line="Traded by the $src"
+        if ($outgoing.Count) { $line+=" along with $(Join-Names210 $outgoing)" }
+        $line+=" to the $dst"
+        if ($incoming.Count) { $line+=" for $(Join-Names210 $incoming)" }
+        $extra=$later
+    } elseif ($src -and !$dst) {
+        switch ($kind) {
+            'Released' { $line="Released by the $src" }
+            'Granted free agency' { $line="Granted free agency by the $src" }
+        }
+    } elseif ($dst -and !$src) {
+        switch ($kind) {
+            'Amateur draft' { $line="Selected by the $dst in the $($m[0]) amateur draft" }
+            'Drafted, did not sign' { $line="Drafted by the $dst but did not sign" }
+            'Signed after draft' { $line="Signed with the $dst after the draft" }
+            'Signed as free agent' { $line="Signed with the $dst as a free agent" }
+            'Signed as amateur free agent' { $line="Signed with the $dst as an amateur free agent" }
+            'Signed with first major league team' { $line="Signed with the $dst, his first major league team" }
+        }
+    } elseif ($src -and $dst) {
+        switch ($kind) {
+            'Purchased' { $line="Purchased by the $dst from the $src" }
+            'Claimed on waivers' { $line="Claimed off waivers by the $dst from the $src" }
+            'Rule 5 draft' { $line="Selected by the $dst from the $src in the Rule 5 draft" }
+        }
+    }
+    if ($note) { $line+=" ($note)" }
+    $line+='.'
+    if ($extra.Count) { $line+=' '+($extra -join '  ·  ') }
+    if ($pending) { $line+=' Additional trade details pending.' }
+    return $line
+}
+function Show-Timeline210 {
+    $txText.SuspendLayout()
+    try {
+        $t210=$script:theme19
+        $txText.Clear()
+        $txText.Font=$script:statBodyFont
+        $txText.BackColor=$t210.Canvas
+        $txText.ForeColor=$t210.Text
+        $txSort.BackColor=$t210.Identity
+        $txSort.ForeColor=$t210.IdentityInk
+        $txSort.Font=$script:statBoldFont
+        $txSort.Height=$txSort.Font.Height+16
+        $order210=if ($script:newest210) { 'Newest first ↓' } else { 'Oldest first ↑' }
+        $range211=if ($script:cut210 -eq 9999) { 'Full career' } else { "Through $script:cut210" }
+        $txSort.Text="  Transactions ($n210)    ·    $range211    ·    $order210    ·    Click to reverse order"
+        $nl210=[Environment]::NewLine
+        $txText.SelectionIndent=14
+        $txText.SelectionRightIndent=14
+        $txText.SelectedText=$nl210
+        $n210=$script:moves210.Count
+        if (!$n210) { $txText.SelectedText="No archived moves in this range.$nl210$nl210" }
+        $indexes211=[Collections.Generic.List[int]]::new()
+        if ($script:newest210) {
+            for ($i211=0;$i211 -lt $n210;$i211++) { $indexes211.Add($i211) }
+        } else {
+            # Reverse date groups while retaining the original order within each date.
+            $end211=$n210
+            while ($end211 -gt 0) {
+                $first211=$end211-1
+                while ($first211 -gt 0 -and $script:moves210[$first211-1][1] -eq $script:moves210[$first211][1]) { $first211-- }
+                for ($i211=$first211;$i211 -lt $end211;$i211++) { $indexes211.Add($i211) }
+                $end211=$first211
+            }
+        }
+        foreach ($idx210 in $indexes211) {
+            $m210=$script:moves210[$idx210]
+            $txText.SelectionFont=$script:statBoldFont
+            $txText.SelectionColor=$t210.BlueInk
+            $txText.SelectionBackColor=if ($m210[0] -eq $script:year210) { $t210.Current } else { $t210.Canvas }
+            $txText.SelectedText="$(Format-Date210 $m210[1])    "
+            $story210=Format-Move210 $m210 $script:cut210
+            $clubs210=@($m210[3],$m210[4]) | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) }
+            $parts210=if ($clubs210) { [regex]::Split($story210,'('+($clubs210 -join '|')+')') } else { $story210 }
+            foreach ($part210 in $parts210) {
+                if (!$part210) { continue }
+                $txText.SelectionFont=if ($part210 -in @($m210[3],$m210[4])) { $script:statBoldFont } else { $script:statBodyFont }
+                $txText.SelectionColor=$t210.Text
+                $txText.SelectedText=$part210
+            }
+            $txText.SelectionBackColor=$t210.Canvas
+            $txText.SelectedText=$nl210+$nl210
+        }
+        $txText.SelectionFont=$script:statBodyFont
+        $txText.SelectionColor=$t210.Text
+        $txText.SelectedText='Source · Retrosheet, 1873–February 2022 (see Retrosheet-credit.txt)'
+        $txText.Select(0,0)
+        $txPanel.Visible=$true
+        $grid.Visible=$false
+        $txText.ScrollToCaret()
+    } catch {
+        $txPanel.Visible=$false
+        $grid.Visible=$true
+        $summary.Text="Timeline unavailable · $($_.Exception.Message)"
+    } finally { $txText.ResumeLayout() }
+}
+$txSort.Add_Click({ $script:newest210=!$script:newest210; Show-Timeline210 })
+
+$script:heatPath198=Join-Path $env:LOCALAPPDATA 'APC Career Card\war-shading.txt'
+$script:heat198=0
+try {
+    $saved198=[IO.File]::ReadAllText($script:heatPath198).Trim()
+    if ($saved198 -in '1','2') { $script:heat198=[int]$saved198 }
+} catch {}
+$script:heatLegend198=$null
+function New-WarLegend198 {
+$script:heatLegend198=[Windows.Forms.FlowLayoutPanel]::new()
+$heatLegend198.Dock='Top'
+$heatLegend198.Visible=$false
+$heatLegend198.AutoSize=$true
+$heatLegend198.AutoSizeMode='GrowAndShrink'
+$heatLegend198.WrapContents=$true
+$heatLegend198.Font=[Drawing.Font]::new('Segoe UI',[single]10,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Point)
+foreach ($caption198 in 'bWAR','Replacement Level  < 0','Reserve  0.0–1.9','Starter  2.0–4.9','All-Star  5.0–7.9','MVP  8.0+') {
+    $chip198=[Windows.Forms.Label]::new()
+    $chip198.AutoSize=$true
+    $chip198.Text=$caption198
+    $chip198.Padding=[Windows.Forms.Padding]::new(9,3,9,3)
+    $chip198.Margin=[Windows.Forms.Padding]::new(2)
+    $heatLegend198.Controls.Add($chip198)
+}
+$form.Controls.Add($heatLegend198)
+$form.Controls.SetChildIndex($heatLegend198,($form.Controls.GetChildIndex($grid)+1))
+}
+$form.Controls.Add($toolbar)
+
+$headerText = New-Object Windows.Forms.Panel
+$headerText.Dock = 'Fill'
+$facts = New-Object Windows.Forms.Label
+$facts.Dock = 'Top'
+$facts.Padding = $summary.Padding
+$facts.Font = [Drawing.Font]::new('Segoe UI',[single]($fontPixels * 1.52),'Regular','Pixel')
+$facts.Height = 2 * $facts.Font.Height + 14
+$facts.AutoEllipsis = $true
+$facts.TextAlign = 'MiddleLeft'
+$facts.BackColor = $script:theme19.Canvas
+$live = New-Object Windows.Forms.Panel
+$script:boardAvailable15=$false
+$live.Dock = 'Top'
+$live.Visible = $false
+$live.BackColor = $script:theme19.Replay
+$live.ForeColor = $script:theme19.Text
+$live.Padding = [Windows.Forms.Padding]::new(12,3,8,4)
+$replayTitle = New-Object Windows.Forms.Label
+$replayTitle.Dock = 'Top'
+$replayTitle.Font = $headingFont
+$replayTitle.Height = $headingFont.Height + 6
+$replayTitle.AutoEllipsis = $true
+$replayTitle.TextAlign = 'MiddleLeft'
+$statFont = [Drawing.Font]::new('Segoe UI',[single]($fontPixels*2.22),'Bold','Pixel')
+$groupFont205=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.45),'Bold','Pixel')
+$labelFont = [Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.36),'Bold','Pixel')
+$comparisonFont = [Drawing.Font]::new('Segoe UI Semibold',[single]($fontPixels*1.48),'Regular','Pixel')
+$scoreFont204=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*2.45),'Bold','Pixel')
+$compareFont204=[Drawing.Font]::new('Segoe UI Semibold',[single]($fontPixels*1.62),'Regular','Pixel')
+$replayScroll = New-Object Windows.Forms.Panel
+$replayScroll.Dock = 'Fill'
+$replayScroll.AutoScroll = $true
+$live.Controls.Add($replayScroll)
+$live.Controls.Add($replayTitle)
+$insightLine=New-Object Windows.Forms.Label
+$insightLine.Dock='Bottom'
+$insightLine.AutoSize=$false
+$insightLine.AutoEllipsis=$true
+$insightLine.UseMnemonic=$false
+$insightLine.TextAlign='MiddleLeft'
+$insightLine.Padding=[Windows.Forms.Padding]::new(10,1,10,1)
+$insightLine.Font=$comparisonFont
+$insightLine.BackColor=$script:theme19.Info
+$insightLine.ForeColor=$script:theme19.BlueInk
+$insightLine.Visible=$false
+$live.Controls.Add($insightLine)
+$sampleStrip=New-Object Windows.Forms.Panel
+$sampleStrip.Dock='Top'
+$sampleStrip.Height=$comparisonFont.Height+13
+$sampleStrip.Visible=$false
+$sampleParts=@()
+foreach ($shade in '#EFF1F4','#E8F1F9','#E3F3EC') {
+    $partLabel=New-Object Windows.Forms.Label
+    $partLabel.AutoSize=$false
+    $partLabel.Dock='None'
+    $partLabel.TextAlign='MiddleCenter'
+    $partLabel.Font=$comparisonFont
+    $partLabel.BackColor=[Drawing.ColorTranslator]::FromHtml($shade)
+    $partLabel.ForeColor=$script:theme19.BlueInk
+    $partLabel.UseMnemonic=$false
+    $partLabel.AutoEllipsis=$true
+    $sampleStrip.Controls.Add($partLabel)
+    $sampleParts+=$partLabel
+}
+# Only draw progress when APC supplies a verified schedule length.
+$seasonTrack12=[Windows.Forms.Panel]::new()
+$seasonTrack12.Dock='Bottom'
+$seasonTrack12.Height=[Math]::Max(3,[int]($comparisonFont.Height/5))
+$seasonTrack12.Visible=$false
+$seasonFill12=[Windows.Forms.Panel]::new()
+$seasonFill12.Dock='Left'
+$seasonTrack12.Controls.Add($seasonFill12)
+$seasonTrack12.Add_SizeChanged({
+    param($sender,$e)
+    if ($null -ne $sender.Tag) {
+        $sender.Controls[0].Width=[int]($sender.ClientSize.Width*[double]$sender.Tag)
+    }
+})
+$sampleParts[0].Controls.Add($seasonTrack12)
+function Update-ReplayStripBounds($strip) {
+    $pixels=$strip.ClientSize.Width
+    if ($pixels -lt 12 -or $strip.Controls.Count -ne 3) { return }
+    $breaks=@(0,[int]($pixels*0.31),[int]($pixels*0.61),$pixels)
+    for ($idx=0;$idx -lt 3;$idx++) {
+        $tile=$strip.Controls[$idx]
+        $tile.SetBounds(($breaks[$idx]+1),0,($breaks[$idx+1]-$breaks[$idx]-2),[Math]::Max(1,($strip.ClientSize.Height-2)))
+        if ($null -ne $tile.Tag) {
+            $wideText=[string]$tile.Tag.FullText
+            $required=[Windows.Forms.TextRenderer]::MeasureText($wideText,$tile.Font).Width
+            if (($required+8) -le $tile.Width) { $tile.Text=$wideText }
+            else { $tile.Text=$tile.Tag.ShortText }
+        }
+    }
+}
+$live.Add_SizeChanged({ param($sender,$e)
+    if ($sender.Visible -and $sender.ClientSize.Width -ne $script:boardWidth15) {
+        $script:boardWidth15=$sender.ClientSize.Width
+        Resize-ReplayBoard12
+    }
+})
+$sampleStrip.Add_Resize({param($sender,$e) Update-ReplayStripBounds $sender})
+$live.Controls.Add($sampleStrip)
+function Set-SampleText($box,$full,$short,$details) {
+    $box.Tag=@{FullText=$full;ShortText=$short}
+    $box.Text=$short
+    $seasonTips.SetToolTip($box,($full+[Environment]::NewLine+$details))
+}
+function Get-EqualWorkRate($row,$key,$volume,$factor) {
+    if ($volume -gt 0 -and [string]$row[$key] -match '^[0-9]+$') {
+        return ([double]$row[$key]*$factor/$volume).ToString('0.0',[cultureinfo]::InvariantCulture)
+    }
+    return '—'
+}
+$replayTables = @{}
+$historicalColumns=@{batting=((Read-Entry 'columns') -split '[|]'); pitching=((Read-Entry 'pitch-columns') -split '[|]')}
+function Get-ComparisonOuts($ip) {
+    if ([string]$ip -match '^(\d+)(?:\.([012]))?$') { return 3*[int]$Matches[1]+[int]$Matches[2] }
+}
+function Get-ProjectionGames($folder,$playerNumber,$targetYear,$targetCode) {
+    if (!$playerNumber) { return }
+    try {
+        $teamFile=Get-Item -LiteralPath (Join-Path $folder 'Teamdata') -ErrorAction Stop
+        $schedule=Get-Item -LiteralPath (Join-Path $folder 'SKED.SKD') -ErrorAction SilentlyContinue
+        $key="$folder|$script:recordStamp|$($teamFile.LastWriteTimeUtc.Ticks)|$($schedule.Length)|$($schedule.LastWriteTimeUtc.Ticks)"
+        if ($script:projectionKey -ne $key) {
+            $teams=[IO.File]::ReadAllBytes($teamFile.FullName)
+            if ($teams.Length % 1000) { return }
+            $byRecord=@{}
+            $lengthByRecord=@{}
+            $scheduled=@{}
+            $validSchedule=$false
+            $notes1932=@{}
+            $clubsByPlayer=@{}
+            if ($schedule) {
+                try {
+                    $games=[IO.File]::ReadAllBytes($schedule.FullName)
+                    if ($games.Length -ge 199 -and ($games.Length % 200) -in 0,199) {
+                        $validSchedule=$true
+                        $maxClub=$teams.Length/1000
+                        for ($i=0;$i+107 -le $games.Length;$i+=200) {
+                            $visitor=[int]$games[$i]
+                            $homeClub1932=[int]$games[$i+1]
+                            if ($visitor -lt 1 -or $homeClub1932 -lt 1 -or $visitor -gt $maxClub -or $homeClub1932 -gt $maxClub -or $visitor -eq $homeClub1932 -or $games[$i+5] -notin (1..12) -or $games[$i+6] -notin (1..31)) {
+                                $validSchedule=$false
+                            } else {
+                                $scheduled[$visitor]++
+                                $scheduled[$homeClub1932]++
+                            }
+                        }
+                    }
+                } catch { $validSchedule=$false }
+            }
+            for ($i=0;$i -lt $teams.Length;$i+=1000) {
+                $club=1+[int]($i/1000)
+                $starts=0
+                $decisions=0
+                $mostAppearances=0
+                $defStarts=@(0,0,0,0,0,0,0,0)
+                $roster=@{}
+                for ($j=0;$j -lt 50;$j++) {
+                    $n=[int][BitConverter]::ToUInt16($teams,$i+101+2*$j)
+                    if (!$n -or $n*1200 -gt $script:replayBytes.Length -or $roster.ContainsKey($n)) { continue }
+                    $roster[$n]=$true
+                    $offset=($n-1)*1200
+                    for ($pos1932=0;$pos1932 -lt 8;$pos1932++) {
+                        $defStarts[$pos1932]+=[int]$script:replayBytes[$offset+745+10*$pos1932]
+                    }
+                    $starts+=$script:replayBytes[$offset+543]
+                    $decisions+=[int]$script:replayBytes[$offset+550]+[int]$script:replayBytes[$offset+551]
+                    $mostAppearances=[Math]::Max([int]$mostAppearances,[int][BitConverter]::ToUInt16($script:replayBytes,$offset+272))
+                    $mostAppearances=[Math]::Max([int]$mostAppearances,[int]$script:replayBytes[$offset+542])
+                }
+                $supported=$starts -gt 0 -and $starts -ge $mostAppearances -and $starts -eq $decisions
+                $note1932="Pitching starts $starts, decisions $decisions, most appearances $mostAppearances, defensive starts C through RF: $($defStarts -join ', ')."
+                if (!$supported) {
+                    foreach ($candidate1932 in $defStarts) {
+                        if ($candidate1932 -le 0 -or $candidate1932 -lt $mostAppearances) { continue }
+                        if ($validSchedule -and $candidate1932 -gt $scheduled[$club]) { continue }
+                        $votes1932=@($defStarts -eq $candidate1932).Count
+                        if ($votes1932 -eq 8 -or ($votes1932 -ge 6 -and ($candidate1932 -eq $starts -or $candidate1932 -eq $decisions))) {
+                            $starts=$candidate1932
+                            $supported=$true
+                            $note1932="Verified by $votes1932 of 8 defensive positions. "+$note1932
+                            break
+                        }
+                    }
+                }
+                $rawCode=[Text.Encoding]::ASCII.GetString($teams,$i+64,3).Trim([char]0,[char]32)
+                $clubInfo=[pscustomobject]@{
+                    Code=if ($rawCode) { Get-TeamCode $rawCode } else { '?' }
+                    Year=[BitConverter]::ToUInt16($teams,$i+50)
+                    Games=if ($supported) { $starts } else { 0 }
+                    Length=if ($validSchedule) { [int]$scheduled[$club] } else { 0 }
+                    Detail=$note1932
+                }
+                foreach ($n in $roster.Keys) {
+                    if (!$clubsByPlayer.ContainsKey($n)) { $clubsByPlayer[$n]=@() }
+                    $clubsByPlayer[$n]+=$clubInfo
+                    $notes1932[$n]=if ($byRecord.ContainsKey($n)) { 'Record appears on multiple rosters.' } else { $note1932 }
+                    if ($byRecord.ContainsKey($n) -or !$supported) { $byRecord[$n]=0 }
+                    else {
+                        $byRecord[$n]=$starts
+                        if ($validSchedule -and $scheduled[$club] -ge $starts) {
+                            $lengthByRecord[$n]=[int]$scheduled[$club]
+                        }
+                    }
+                }
+            }
+            $script:clubsByPlayer1934=$clubsByPlayer
+            $script:projectionNotes1932=$notes1932
+            $script:seasonByRecord=$lengthByRecord
+            $script:projectionByRecord=$byRecord
+            $script:projectionKey=$key
+        }
+        $rec1934=[int]$playerNumber
+        $options1934=$script:clubsByPlayer1934[$rec1934]
+        if ($options1934.Count -gt 1) {
+            $script:seasonByRecord[$rec1934]=0
+            $labels1934=($options1934 | ForEach-Object { "$($_.Code) $($_.Year) ($($_.Games) games)" }) -join ', '
+            $script:projectionNotes1932[$rec1934]="Multiple rosters for $targetCode $targetYear. $labels1934"
+            $active1934=@($options1934 | Where-Object { $_.Length -gt 0 })
+            if ($active1934.Count -eq 0) { $active1934=$options1934 }
+            $exact1934=@($active1934 | Where-Object { $_.Code -eq $targetCode -and $_.Year -eq $targetYear })
+            if ($exact1934.Count -eq 1) { $chosen1934=$exact1934[0] }
+            elseif ($active1934.Count -eq 1 -and $active1934[0].Length -gt 0) { $chosen1934=$active1934[0] }
+            else { return 0 }
+            $script:projectionNotes1932[$rec1934]="Selected $($chosen1934.Code) from multiple rosters. $($chosen1934.Detail)"
+            if (!$chosen1934.Games -or ($chosen1934.Length -and $chosen1934.Games -gt $chosen1934.Length)) { return 0 }
+            $script:seasonByRecord[$rec1934]=$chosen1934.Length
+            return $chosen1934.Games
+        }
+        return $script:projectionByRecord[$rec1934]
+    } catch { return }
+}
+function Get-ProjectedCount($field,$saved,$games,$seasonGames) {
+    if ($field -notin 'IP','ER','W','L','SV','BB','SO','HR','RBI','H','AB','2B','3B','R','SB','CS') { return '' }
+    if (!$games -or !$saved -or !$saved.G -or $saved.G -gt $games -or $null -eq $saved[$field]) { return '—' }
+    $count=$saved[$field]
+    if ($field -eq 'IP') { $count=Get-ComparisonOuts $count }
+    $total=[int][Math]::Round([double]$seasonGames*$count/$games,[MidpointRounding]::AwayFromZero)
+    if ($field -eq 'IP') { return ('{0}.{1}' -f [Math]::Floor($total/3),($total%3)) }
+    return [string]$total
+}
+function Get-PaceCell($field,$now,$actual,$work,$original,$unit) {
+    if ($null -eq $actual -or [string]$actual -eq '' -or $null -eq $now -or [string]$now -eq '') { return }
+    if ($field -in 'W','L','SV') { return }
+    if ($field -in 'BA','OBP','SLG','OPS','ERA','Against','WHIP','H9','HR9','BB9','SO9') {
+        if (!$work) { return }
+        $delta=[double]$now-[double]$actual
+        $format=if ($field -eq 'ERA') {'+0.00;-0.00;0.00'} elseif ($field -in 'H9','HR9','BB9','SO9') {'+0.0;-0.0;0.0'} else {'+.000;-.000;.000'}
+        return @($delta.ToString($format,[cultureinfo]::InvariantCulture),'Replay minus actual rate')
+    }
+    if (!$original) { return }
+    if ($field -in 'IP','AB') { return @(('{0:0}% used' -f (100*$work/[double]$original)),"Share of historical workload ($unit)") }
+    if (!$work -or [double]$actual -le 0) { return }
+    $expected=[double]$actual*$work/$original
+    return @(('{0:0}%' -f (100*[double]$now/$expected)),("$now observed; {0:0.##} expected at the historical rate per $unit. 100% = historical pace." -f $expected))
+}
+$script:rateBands=@{BA=0.020;OBP=0.020;SLG=0.040;OPS=0.050;ERA=0.40;WHIP=0.10;Against=0.020;H9=0.75;HR9=0.20;BB9=0.40;SO9=0.75}
+function Set-ReplayVariance($cell,$field,$projected,$now,$actual,$work,$original,$unit,$stage) {
+    $cell.Text='—'
+    $cell.BackColor=(Get-ReplayColor19 ('#FCF6E8'))
+    $cell.ForeColor=(Get-ReplayColor19 ('#534427'))
+    $seasonTips.SetToolTip($cell,'No comparable historical value or reliable projection.')
+    if ([string]$actual -notmatch '^[+-]?[0-9]*[.]?[0-9]+$') { return }
+    $pitch=($unit -eq 'inning')
+    $lower=if ($pitch) { $field -in 'ER','L','BB','ERA','Against','WHIP','H9','HR9','BB9' } else { $field -in 'SO','CS' }
+    $fmt=[cultureinfo]::InvariantCulture
+    $pace=@(Get-PaceCell $field $now $actual $work $original $unit)
+    if ($script:rateBands.ContainsKey($field)) {
+        if (!$pace.Count) { return }
+        $cell.Text=$pace[0]
+        $band=$script:rateBands[$field]
+        $score=[Math]::Round(([double]$now-[double]$actual)/$band,6)
+        $tip="Replay minus actual · Neutral within ±$band"
+    } else {
+        if ($projected -notmatch '^[0-9]+([.][012])?$') { return }
+        $base=[double]$actual
+        $estimate=[double]$projected
+        if ($field -eq 'IP') {
+            $base=Get-ComparisonOuts $actual
+            $estimate=Get-ComparisonOuts $projected
+            if (!$base) { return }
+        }
+        $tip="Projected $projected vs actual $actual"
+        if ($pace.Count) { $tip+=[Environment]::NewLine+"Workload comparison · $($pace[0]) · $($pace[1])" }
+        if ($base -lt 5 -and $field -ne 'IP') {
+            $cell.Text=($estimate-$base).ToString('+0;-0;0',$fmt)
+            $seasonTips.SetToolTip($cell,$tip+[Environment]::NewLine+'Difference in events because actual is below five.')
+            return
+        }
+        $pct=[Math]::Round(100.0*($estimate-$base)/$base,1,[MidpointRounding]::AwayFromZero)
+        $cell.Text=$pct.ToString('+0.#;-0.#;0',$fmt)+'%'
+        $score=$pct/10.0
+        if ($field -in 'AB','IP') { $score=0; $tip+=' · Playing time only' }
+        else { $tip+=' · Neutral within ±10%' }
+    }
+    if ($lower) { $score=-$score; $tip+=' · Lower is better' }
+    if ($stage -and [Math]::Abs($score) -gt 1) {
+        $strong=($stage -eq 2 -and [Math]::Abs($score) -gt 2.5)
+        if ($score -gt 0) {
+            $bg=if ($strong) {'#A4E0BE'} elseif ($stage -eq 2) {'#CDEEDB'} else {'#E4F4EB'}
+            $fg='#07472F'
+        } else {
+            $bg=if ($strong) {'#FFB9B4'} elseif ($stage -eq 2) {'#FFDBD6'} else {'#FBEAE7'}
+            $fg='#7D201F'
+        }
+        $cell.BackColor=(Get-ReplayColor19 ($bg))
+        $cell.ForeColor=(Get-ReplayColor19 ($fg))
+    }
+    $seasonTips.SetToolTip($cell,$tip)
+}
+foreach ($view in 'batting','pitching') {
+    $names = if ($view -eq 'batting') { 'AVG OBP SLG OPS HR RBI R H AB 2B 3B BB K SB CS'.Split() }
+             else { 'IP ER W L SV ERA BB K BAA WHIP H/9 HR/9 BB/9 K/9'.Split() }
+    $layout=[ReplayBoard204]::new()
+    $layout.Pitching=($view -eq 'pitching')
+    $layout.Gutter=[int][Math]::Max(2.0,$fontPixels*0.20)
+    $layout.HeadingFont=$groupFont205
+    $layout.Padding=[Windows.Forms.Padding]::new(0,($groupFont205.Height+2),0,0)
+    $layout.ForeColor=[Drawing.ColorTranslator]::FromHtml('#14283D')
+    $layout.Dock = 'Top'
+    $layout.Visible = $false
+    $layout.ColumnCount = 1+$names.Count
+    $layout.RowCount = 5
+    $layout.Height = $layout.Padding.Top+($labelFont.Height+2) + 3*($compareFont204.Height+5) + $scoreFont204.Height+9
+    $cellWidth = [Windows.Forms.TextRenderer]::MeasureText('1.000',$scoreFont204).Width + 8
+    $cellWidth=[Math]::Max([int]$cellWidth,([Windows.Forms.TextRenderer]::MeasureText('+100.0%',$compareFont204).Width+$layout.Gutter+8))
+    $rowLabelWidth=[Windows.Forms.TextRenderer]::MeasureText('Projected 9999',$compareFont204).Width+16
+    $layout.MinimumSize = [Drawing.Size]::new(($names.Count*$cellWidth+$rowLabelWidth),$layout.Height)
+    [void]$layout.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Absolute',$rowLabelWidth))
+    [void]$layout.RowStyles.Add([Windows.Forms.RowStyle]::new('Absolute',($labelFont.Height+2)))
+    [void]$layout.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent',100))
+    foreach ($r in 2,3,4) { [void]$layout.RowStyles.Add([Windows.Forms.RowStyle]::new('Absolute',($compareFont204.Height+5))) }
+    # Shared row styles keep each caption and its values on one continuous band.
+    $bands=@('#FFFFFF','#184C41','#EDF4FA','#FCF6E8','#F1F2F3') | ForEach-Object { [Drawing.ColorTranslator]::FromHtml($_) }
+    $inks=@('#334155','#FFFFFF','#193D59','#534427','#394551') | ForEach-Object { [Drawing.ColorTranslator]::FromHtml($_) }
+    # Keep the header and score aligned, including during horizontal scrolling.
+    $layout.BackColor=$script:theme19.Canvas
+    $bands[0]=[Drawing.ColorTranslator]::FromHtml('#14283D')
+    $inks[0]=[Drawing.Color]::White
+    $boardTitle=[Windows.Forms.Label]::new()
+    $boardTitle.Dock='Fill'
+    $boardTitle.TextAlign='MiddleLeft'
+    $boardTitle.Padding=[Windows.Forms.Padding]::new(8,0,0,0)
+    $boardTitle.Margin=[Windows.Forms.Padding]::Empty
+    $boardTitle.Font=$labelFont
+    $boardTitle.Text=''
+    $boardTitle.BackColor=$bands[0]
+    $boardTitle.ForeColor=$inks[0]
+    $layout.Controls.Add($boardTitle,0,0)
+    $breakColumns=if ($view -eq 'batting') { @(4,7,11,13) } else { @(2,5,8,10) }
+    $rowLabels=@()
+    foreach ($caption in 'Replay','Projected 162','Variance','Actual') {
+        $label=New-Object Windows.Forms.Label
+        $label.Dock='Fill'
+        $label.Margin=[Windows.Forms.Padding]::Empty
+        $label.TextAlign='MiddleLeft'
+        $row=$rowLabels.Count+1
+        $label.Font=if ($row -eq 1) { $scoreFont204 } else { $compareFont204 }
+        $label.BackColor=$bands[$row]
+        $label.ForeColor=$inks[$row]
+        $label.Padding=[Windows.Forms.Padding]::new(8,0,0,0)
+        if ($row -eq 1) { $label.Margin=[Windows.Forms.Padding]::new(0,0,0,2) }
+        $label.Text=$caption
+        $rowLabels+=$label
+        $layout.Controls.Add($label,0,$rowLabels.Count)
+    }
+    $actualCells=@()
+    $projectedCells=@()
+    $paceCells=@()
+    $valueCells = @()
+    for ($col=0; $col -lt $names.Count; $col++) {
+        [void]$layout.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent',(100.0/$names.Count)))
+        foreach ($r in 0,1,2,3,4) {
+            $cell = [ReplayCell15]::new()
+            $cell.Dock = 'Fill'
+            $gapLeft=if ($col -eq 0 -or $col -in $breakColumns) { $layout.Gutter } else { 0 }
+            $cell.VarianceRow=($r -eq 3)
+            $cell.Neutral=$bands[3]
+            $gapBelow=if ($r -eq 1) { 2 } else { 0 }
+            $cell.Margin=[Windows.Forms.Padding]::new($gapLeft,0,0,$gapBelow)
+            $cell.TextAlign = 'MiddleCenter'
+            if ($r -eq 0) { $cell.Font=$labelFont; $cell.Text=$names[$col] }
+            elseif ($r -eq 1) { $cell.Font=$scoreFont204; $valueCells += $cell }
+            elseif ($r -eq 2) { $cell.Font=$compareFont204; $projectedCells+=$cell }
+            elseif ($r -eq 3) { $cell.Font=$compareFont204; $paceCells+=$cell }
+            else { $cell.Font=$compareFont204; $actualCells+=$cell }
+            $cell.BackColor=$bands[$r]
+            $cell.ForeColor=$inks[$r]
+            $layout.Controls.Add($cell,($col+1),$r)
+        }
+    }
+    $replayScroll.Controls.Add($layout)
+    $replayTables[$view] = @{Panel=$layout; Values=$valueCells; Actual=$actualCells; Pace=$paceCells; Projected=$projectedCells; RowLabels=$rowLabels}
+}
+$live.Add_Paint({
+    param($sender,$e)
+    if ($sender.Tag -is [Drawing.Color]) {
+        $brush = [Drawing.SolidBrush]::new($sender.Tag)
+        try { $e.Graphics.FillRectangle($brush,0,0,4,$sender.Height) } finally { $brush.Dispose() }
+    }
+})
+$form.Controls.Add($live)
+$numberHistory=New-Object Windows.Forms.FlowLayoutPanel
+$numberHistory.Dock='Top'
+$numberHistory.WrapContents=$true
+$numberHistory.BackColor=$script:theme19.Numbers
+$numberHistory.Visible=$false
+$historyBand207=[Windows.Forms.Panel]::new()
+$historyBand207.Dock='Top'
+$historyBand207.Height=0
+$numberHistory.Dock='None'
+$historyBand207.Controls.Add($numberHistory)
+$headerText.Controls.Add($historyBand207)
+$badgeColors=@{
+ ANA='862633003263';ARI='6E1E33DBB782';ATH='004B36EFB21E';ATL='13274FCE1141'
+ BAL='171717DF4601';BOS='0C2340BD3039';BRO='005A9CBAC9E0';BSN='13274FCE1141'
+ CAL='002654BA0021';CHA='161616B2B7BB';CHN='0E338CCC3433';CIN='A41124191919'
+ CLE='0C2340E31937';COL='33006FBDC1C6';DET='0C2340FA4616';FLO='111111009CA6'
+ HOU='002D62EB6E1F';KC1='12284CC41E3A';KCA='004687BD9B60';LAA='862633003263'
+ LAN='005A9CE8EFF8';MIA='17171700A3E0';MIL='12284CFFC52F';MIN='002B5CDB3E47'
+ ML1='13274FCE1141';ML4='12284CFFC52F';MON='003087E4002B';NY1='171717FD5A1E'
+ NYA='0C2340264466';NYN='002D72FF5910';OAK='003831EFB21E';PHA='12284CA6BACB'
+ PHI='9E1938002D72';PIT='151515FDB827';SDN='2F241DFCC200';SE1='003B75FFCA28'
+ SEA='0C2C56005C5C';SFN='171717FD5A1E';SLA='522915E07031';SLN='9D16350C2340'
+ TBA='092C5C8FBCE6';TEX='003278C0111F';TOR='134A8EDE354B';WAS='941D310C2340'
+ WS1='0C2340C41E3A';WS2='0C2340C41E3A'
+}
+function Show-NumberHistory($playerKey,$through) {
+    $token="$playerKey|$through|$($scope.Checked)"
+    if ($numberHistory.Tag -eq $token) {
+        $numberHistory.Visible=($numberHistory.Controls.Count -gt 1)
+        return
+    }
+    $numberHistory.SuspendLayout()
+    try {
+        $numberHistory.Visible=$false
+        $numberHistory.Tag=$null
+        while ($numberHistory.Controls.Count) {
+            $child=$numberHistory.Controls[0]
+            $seasonTips.SetToolTip($child,'')
+            $numberHistory.Controls.RemoveAt(0)
+            $child.Dispose()
+        }
+        $runs=New-Object Collections.ArrayList
+        $prior=@{}
+        $order=@{}
+        foreach ($source in @("$playerKey","pitch/$playerKey","field/$playerKey")) {
+            if (!$history.GetEntry($source)) { continue }
+            foreach ($rec in $json.DeserializeObject((Read-Entry $source))) {
+                $yr=[string]$rec[0]; $clubId=[string]$rec[2]
+                if ($yr -notmatch '^[0-9]{4}$' -or $clubId -eq 'Total') { continue }
+                if (!$order.ContainsKey($yr)) { $order[$yr]=@() }
+                if ($order[$yr] -notcontains $clubId) { $order[$yr]+=$clubId }
+            }
+        }
+        $endYear=[Math]::Min([int]$through,[int]([datetime]::Now.Year))
+        for ($y=1929;$y -le $endYear;$y++) {
+            $map=$jerseys["$playerKey|$y"]
+            if (!$map) { continue }
+            $clubs=@($order[[string]$y])+@($map.Keys | Sort-Object)
+            $seen=@{}
+            foreach ($clubId in $clubs) {
+                if (!$clubId -or $seen[$clubId] -or !$map.ContainsKey($clubId)) { continue }
+                $seen[$clubId]=$true
+                $clubName=$teamNames["$y|$clubId"]
+                if (!$clubName) { $clubName=$clubId }
+                foreach ($digit in $map[$clubId]) {
+                    $pairKey="$clubId|$digit|$clubName"
+                    $run=$prior[$pairKey]
+                    if (!$run -or $run.Last -lt ($y-1)) {
+                        $run=@{Team=$clubId;Name=$clubName;Number=[string]$digit;First=$y;Last=$y;Mixed=$false}
+                        [void]$runs.Add($run)
+                        $prior[$pairKey]=$run
+                    }
+                    $run.Last=$y
+                    if ($map[$clubId].Count -gt 1) { $run.Mixed=$true }
+                }
+            }
+        }
+        if ($runs.Count) {
+            $diam=[int]($fontPixels*4.2)
+            $captionLabel=New-Object Windows.Forms.Label
+            $captionLabel.Font=$bioLabelFont
+            $captionLabel.AutoSize=$false
+            $captionLabel.Text='UNIFORM HISTORY'
+            $captionLabel.AccessibleName='Uniform history by club and season'
+            $captionLabel.TextAlign='MiddleLeft'
+            $captionLabel.ForeColor=$script:theme19.NumberInk
+            $captionLabel.Width=$captionLabel.PreferredWidth+10
+            $captionLabel.Height=[int]($diam*1.34)
+            $captionLabel.Margin=[Windows.Forms.Padding]::new(10,2,6,2)
+            $numberHistory.Controls.Add($captionLabel)
+            foreach ($run in $runs) {
+                $palette=$badgeColors[$run.Team]
+                if (!$palette) { $palette='183750A9BDCB' }
+                $striped=$run.Team -in 'NYA','CHN','NYN','PHI','COL','CHA'
+                $tile=[CareerNumberBadge]::new($run.Team,$run.Number,$palette,$striped,$diam)
+                $years=[string]$run.First
+                if ($run.Last -gt $run.First) { $years+="–$($run.Last)" }
+                $tip="$($run.Name) · #$($run.Number)"+[Environment]::NewLine+$years
+                if ($run.Mixed) { $tip+=[Environment]::NewLine+'Multiple numbers in one season. Order unknown.' }
+                $tile.Years203=$years
+                $tile.ForeColor=$script:theme19.NumberInk
+                $tile.AccessibleName=$tip
+                $seasonTips.SetToolTip($tile,$tip)
+                $tile.Margin=[Windows.Forms.Padding]::new(4,2,8,2)
+                $numberHistory.Controls.Add($tile)
+            }
+            $period14=[Windows.Forms.Label]::new()
+            $period14.Text=if ($scope.Checked) { "Through $through" } else { 'Full career' }
+            $period14.Font=$facts.Font
+            $period14.ForeColor=$script:theme19.NumberInk
+            $period14.TextAlign='MiddleRight'
+            $period14.Height=$captionLabel.Height
+            $period14.Width=$period14.PreferredWidth+8
+            $period14.Margin=[Windows.Forms.Padding]::new(8,2,10,2)
+            $numberHistory.Controls.Add($period14)
+            $numberHistory.Visible=$true
+        }
+        $numberHistory.Tag=$token
+    } catch {
+        $numberHistory.Visible=$false
+        Write-Warning ("Uniform history unavailable - "+$_.Exception.Message)
+    } finally { $numberHistory.ResumeLayout() }
+}
+$honors.Dock='None'
+$historyBand207.Controls.Add($honors)
+
+
+$storyLine = New-Object Windows.Forms.Label
+$storyLine.Dock = 'Top'
+$storyLine.BackColor = $script:theme19.Canvas
+$storyLine.ForeColor = $script:theme19.Story
+$storyLine.Font = $uiFont
+$storyLine.Padding = [Windows.Forms.Padding]::new(10,4,10,4)
+$storyLine.AutoEllipsis = $false
+$storyLine.UseMnemonic = $false
+$storyLine.Visible = $false
+
+$seasonHighlight=New-Object Windows.Forms.Label
+$seasonHighlight.Dock='Top'
+$seasonHighlight.Padding=[Windows.Forms.Padding]::new(10,5,10,5)
+$seasonHighlight.Font=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.05),'Bold','Pixel')
+$seasonHighlight.BackColor=$script:theme19.Highlight
+$seasonHighlight.ForeColor=$script:theme19.HighlightInk
+$seasonHighlight.UseMnemonic=$false
+$seasonHighlight.Visible=$false
+$highlightCaption=[InfoTitle202]::new()
+$seasonHonor=New-Object Windows.Forms.Label
+$seasonHonor.Font=$facts.Font
+$highlightCaption.Font=$uiFont
+$highlightCaption.BackColor=$seasonHighlight.BackColor
+$seasonHonor.Visible=$false
+$highlightCaption.Visible=$false
+$storyLine.Font=$facts.Font
+$bioLabelFont=[Drawing.Font]::new($facts.Font,[Drawing.FontStyle]::Bold)
+function New-VitalRow {
+    $row=New-Object Windows.Forms.FlowLayoutPanel
+    $row.WrapContents=$true
+    $row.Padding=[Windows.Forms.Padding]::new(10,2,6,2)
+    $row.Visible=$false
+    return $row
+}
+$physicalRow=New-VitalRow
+$datesRow=New-VitalRow
+$collegeRow=New-VitalRow
+$collegeCaption=New-Object Windows.Forms.Label
+$collegeCaption.Text='College to MLB'
+$collegeCaption.Font=$bioLabelFont
+$collegeDescription=New-Object Windows.Forms.Label
+$collegeDescription.Font=$facts.Font
+foreach ($collegePart in @($collegeCaption,$collegeDescription)) {
+    $collegePart.AutoSize=$true
+    $collegePart.UseMnemonic=$false
+    $collegePart.Margin=[Windows.Forms.Padding]::new(0,0,4,0)
+    $collegeRow.Controls.Add($collegePart)
+}
+$seasonHonor.Font=$bioLabelFont
+function Add-Vital($row,$caption,$value) {
+    $pair=New-Object Windows.Forms.FlowLayoutPanel
+    $pair.AutoSize=$true
+    $pair.AutoSizeMode='GrowAndShrink'
+    $pair.WrapContents=$false
+    $pair.Margin=[Windows.Forms.Padding]::new(0,0,14,0)
+    foreach ($word in @($caption,$value)) {
+        $label=New-Object Windows.Forms.Label
+        $label.AutoSize=$true
+        $label.UseMnemonic=$false
+        $label.Font=if ($word -eq $caption) { $bioLabelFont } else { $facts.Font }
+        $label.Margin=[Windows.Forms.Padding]::new(0,0,4,0)
+        $label.Text=$word
+        $pair.Controls.Add($label)
+    }
+    $row.Controls.Add($pair)
+}
+function Format-BioDate($value) {
+    if ($value -match '\d{4}-\d{2}-\d{2}') {
+        $raw=$Matches[0]
+        try { return $value.Replace($raw,[datetime]::ParseExact($raw,'yyyy-MM-dd',[cultureinfo]::InvariantCulture).ToString('MMM d, yyyy',[cultureinfo]::InvariantCulture)) } catch {}
+    }
+    return $value
+}
+$bioArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'bio-notes.zip'))
+$summaryArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'rank-summaries.zip'))
+$warLine=New-Object Windows.Forms.Label
+$warLine.Font=$bioLabelFont
+$warLine.BackColor=$script:theme19.History
+$warLine.ForeColor=$script:theme19.HistoryInk
+$warLine.Visible=$false
+$leagueSummary=New-Object Windows.Forms.Label
+$leagueSummary.Font=$facts.Font
+$leagueSummary.BackColor=$seasonHighlight.BackColor
+$leagueSummary.Visible=$false
+$highlightArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'season-highlights.zip'))
+
+
+$bioArea=New-Object Windows.Forms.Panel
+$bioArea.Dock='Top'
+$bioArea.Height=0
+foreach ($part in @($highlightCaption,$seasonHighlight,$leagueSummary,$warLine,$summary,$facts,$storyLine)) {
+    $part.Dock='None'
+    $part.TextAlign='TopLeft'
+    $part.AutoEllipsis=$false
+    $part.UseMnemonic=$false
+    $part.Padding=[Windows.Forms.Padding]::new(10,2,8,2)
+    $bioArea.Controls.Add($part)
+}
+$bioArea.Controls.Add($physicalRow)
+$bioArea.Controls.Add($datesRow)
+$bioArea.Controls.Add($collegeRow)
+$storyLine.Padding=[Windows.Forms.Padding]::new(10,5,8,4)
+# Keep season and career awards in one wrapping band.
+$seasonHonor.AutoSize=$true
+$seasonHonor.UseMnemonic=$false
+$seasonHonor.Padding=[Windows.Forms.Padding]::new(8,5,8,5)
+$seasonHonor.Margin=[Windows.Forms.Padding]::new(2,3,2,3)
+$seasonHonor.Anchor='Left'
+$more14=[Windows.Forms.Button]::new()
+$more14.AutoSize=$true
+$more14.AutoSizeMode='GrowAndShrink'
+$more14.FlatStyle='Flat'
+$more14.FlatAppearance.BorderSize=0
+$more14.UseVisualStyleBackColor=$false
+$more14.Font=$bioLabelFont
+$more14.Anchor='Left'
+$more14.Cursor=[Windows.Forms.Cursors]::Hand
+$more14.Margin=[Windows.Forms.Padding]::new(0,2,10,2)
+$more14.Visible=$false
+$honors.Controls.Add($seasonHonor)
+$honors.Controls.Add($more14)
+$honors.Controls.SetChildIndex($seasonHonor,0)
+$honors.Controls.SetChildIndex($more14,1)
+$awardPeriod.Anchor='Left'
+$awardPeriod.Margin=[Windows.Forms.Padding]::new(7,3,5,3)
+$awardPeriod.Padding=[Windows.Forms.Padding]::new(5,0,0,0)
+$awardPeriod.Add_Paint({
+    param($label217,$paint217)
+    if ($seasonHonor.Visible) {
+        $pen217=[Drawing.Pen]::new([Drawing.Color]::FromArgb(85,$label217.ForeColor))
+        try { $paint217.Graphics.DrawLine($pen217,0,2,0,($label217.Height-3)) } finally { $pen217.Dispose() }
+    }
+})
+$script:expanded14=$false
+function Show-SeasonAwards14 {
+    $info14=$seasonHonor.Tag
+    if (!$info14) { $seasonHonor.Visible=$false; $more14.Visible=$false; return }
+    $seasonHonor.Text=if ($script:expanded14) { $info14.Full } else { $info14.Short }
+    $seasonHonor.Visible=$true
+    $more14.Visible=($info14.Extra -gt 0)
+    $more14.Text=if ($script:expanded14) { 'Show less' } else { "+$($info14.Extra) more ›" }
+    $more14.AccessibleName=if ($script:expanded14) { 'Collapse season honors' } else { 'Show all season honors' }
+}
+$more14.Add_Click({
+    $script:expanded14=!$script:expanded14
+    Show-SeasonAwards14
+    Resize-CardHeader
+    $form.PerformLayout()
+    Set-GridPins
+})
+# Keep live labels in bioArea so visibility and tooltips survive layout changes.
+$plates110=@()
+foreach ($kind110 in 'Season snapshot','Player profile','Career value') {
+    $plate110=[InfoSurface202]::new()
+    $plate110.AccessibleName=$kind110
+    $plate110.Visible=$false
+    $bioArea.Controls.Add($plate110)
+    $plate110.SendToBack()
+    $plates110+=$plate110
+}
+$profileTitle110=[InfoTitle202]::new()
+$valueTitle110=[InfoTitle202]::new()
+$profileTitle110.Text='PLAYER PROFILE'
+$valueFont110=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.83),[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
+foreach ($title110 in @($profileTitle110,$valueTitle110)) {
+    $title110.Font=$bioLabelFont
+    $title110.Padding=[Windows.Forms.Padding]::new(10,2,8,6)
+    $title110.Visible=$false
+    $bioArea.Controls.Add($title110)
+    $title110.BringToFront()
+}
+$highlightCaption.Padding=$profileTitle110.Padding
+$numberHistory.Padding=[Windows.Forms.Padding]::new(4,3,4,3)
+$honors.Padding=[Windows.Forms.Padding]::new(6,4,6,4)
+# Reuse the same controls across player changes and live refreshes.
+$metricFont13=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*3.08),'Bold','Pixel')
+$metricPools13=@{}
+foreach ($kind13 in 'season','career') {
+    $pool13=@()
+    for ($i13=0;$i13 -lt 9;$i13++) {
+        $item13=[InfoMetric202]::new()
+        $item13.Visible=$false
+        $item13.UseMnemonic=$false
+        $item13.TextAlign='MiddleCenter'
+        $bioArea.Controls.Add($item13)
+        $item13.BringToFront()
+        $pool13+=$item13
+    }
+    $metricPools13[$kind13]=$pool13
+}
+$highlightCaption.Font=$bioLabelFont
+$panelTitle17=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.55),'Bold','Pixel')
+foreach ($heading17 in @($highlightCaption,$profileTitle110,$valueTitle110)) {
+    $heading17.Padding=[Windows.Forms.Padding]::new(20,1,8,7)
+    $heading17.Font=$panelTitle17
+}
+$seasonHighlight.Padding=[Windows.Forms.Padding]::new(10,3,10,2)
+$physicalRow.Padding=[Windows.Forms.Padding]::new(10,2,10,1)
+$datesRow.Padding=$physicalRow.Padding
+$storyLine.Padding=[Windows.Forms.Padding]::new(10,3,10,2)
+$script:profileOpen206=$false
+function Show-Profile206 {
+    $data206=$profileTitle110.Tag
+    if (!$data206) { return }
+    $storyLine.Text=if ($script:profileOpen206) { $data206.All } else { $data206.First }
+    $storyLine.Visible=[bool]$storyLine.Text
+    $collegeRow.Visible=($data206.School -and ($script:profileOpen206 -or !$data206.First))
+}
+$profileTitle110.Add_Click({
+    if (!$profileTitle110.Tag -or !$profileTitle110.Tag.More) { return }
+    $script:profileOpen206=!$script:profileOpen206
+    Show-Profile206
+    Resize-CardHeader
+    $form.PerformLayout()
+    if ($script:gridReady) { Set-GridPins }
+})
+function Place-CardMetrics13($source13,$left13,$top13,$width13) {
+    $items13=@()
+    $isWar13=$source13 -eq $warLine
+    if ($isWar13) {
+        $cells13=$metricPools13['career']
+        $tooltip13=$seasonTips.GetToolTip($warLine)
+        $raw13=([string]$warLine.Tag) -replace '^(Career through \d{4}|Full career)\s+',''
+        foreach ($piece13 in ($raw13 -split '\s+·\s+')) {
+            if ($piece13 -match '^(Pitching bWAR|bWAR|dWAR) ([-+0-9.]+\*?)$') {
+                $items13+=@{Number=$Matches[2];Title=$Matches[1];Detail=''}
+            } elseif ($piece13 -match '^Best( recorded)? ([bd]WAR) ([-+0-9.]+) \((.+)\)$') {
+                $peak13=if ($Matches[1]) { 'Recorded peak' } else { 'Peak '+$Matches[2] }
+                $items13+=@{Number=$Matches[3];Title=$peak13;Detail=$Matches[4]}
+            } else { return 0 }
+        }
+    } else {
+        $cells13=$metricPools13['season']
+        $tooltip13=$leagueSummary.Text
+        $names13=@{H='Hits';'2B'='Doubles';'3B'='Triples';TB='Total bases';HR='Home runs';SO='Strikeouts';W='Wins';IP='Innings';G='Games';SB='Steals';BB='Walks';SV='Saves';AB='At-bats';R='Runs';SHO='Shutouts';CG='Complete games'}
+        foreach ($piece13 in $leagueSummary.Tag) {
+            if ($piece13 -match '^(.+?) ([^ ]+) \(([^()]+)\)$') {
+                $title13=$Matches[2]
+                if ($names13.ContainsKey($title13)) { $title13=$names13[$title13] }
+                $items13+=@{Number=$Matches[3];Title=$title13;Detail=$Matches[1]}
+            } else { return 0 }
+        }
+    }
+    if (!$items13.Count -or $items13.Count -gt 3) { return 0 }
+    $step13=[int][Math]::Floor(($width13-24)/$items13.Count)
+    $fonts13=@($metricFont13,$bioLabelFont,$facts.Font)
+    $heights13=@(0,0,0)
+    for ($col13=0;$col13 -lt $items13.Count;$col13++) {
+        $entry13=$items13[$col13]
+        $lines13=@($entry13.Number,$entry13.Title,$entry13.Detail)
+        for ($row13=0;$row13 -lt 3;$row13++) {
+            $cell13=$cells13[3*$col13+$row13]
+            $cell13.Font=$fonts13[$row13]
+            $cell13.Text=$lines13[$row13]
+            if (!$cell13.Text) { continue }
+            if ($row13 -eq 0 -and $cell13.PreferredWidth -gt $step13) { return 0 }
+            $need13=$cell13.GetPreferredSize([Drawing.Size]::new($step13,0)).Height
+            $heights13[$row13]=[Math]::Max([int]$heights13[$row13],[int]$need13)
+        }
+    }
+    $y13=$top13
+    for ($row13=0;$row13 -lt 3;$row13++) {
+        for ($col13=0;$col13 -lt $items13.Count;$col13++) {
+            $cell13=$cells13[3*$col13+$row13]
+            if (!$cell13.Text) { continue }
+            $cell13.Divider=($col13 -gt 0)
+            $cell13.BackColor=$source13.BackColor
+            $cell13.ForeColor=if ($row13 -eq 0 -and !$isWar13) { $seasonHighlight.ForeColor } else { $source13.ForeColor }
+            if (!$isWar13 -and $row13 -eq 2 -and $cell13.Text -match ' (?:#1|T-1)$') {
+                $cell13.BackColor=Mix-Club191 $source13.BackColor ([Drawing.Color]::FromArgb(245,185,44)) 0.22
+                $cell13.ForeColor=$script:theme19.Text
+            }
+            $cell13.SetBounds(($left13+12+$col13*$step13),$y13,$step13,($heights13[$row13]+1))
+            $seasonTips.SetToolTip($cell13,$tooltip13)
+            $cell13.Visible=$true
+        }
+        $y13+=$heights13[$row13]+1
+    }
+    $source13.SetBounds(0,0,0,0)
+    return ($y13-$top13+1)
+}
+$headerText.Controls.Add($bioArea)
+$headerText.Controls.Add($identityBar)
+$nameBand = New-Object Windows.Forms.Panel
+$nameBand.Dock = 'Top'
+$numberLabel = New-Object Windows.Forms.Panel
+$numberLabel.Dock = 'Left'
+$positionBadge = New-Object Windows.Forms.Label
+$positionBadge.Dock = 'Right'
+$positionBadge.TextAlign = 'MiddleCenter'
+$positionBadge.Font = [Drawing.Font]::new('Segoe UI',[single]($fontPixels * 1.75),'Bold','Pixel')
+$positionBadge.Visible = $false
+$numberLabel.Add_Paint({
+    param($sender,$e)
+    if (!$sender.Tag) { return }
+    $g = $e.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $diameter = [int]([Math]::Min($sender.Width,$sender.Height) * 0.81)
+    if ($diameter -lt 8) { return }
+    $top = [int](($sender.Height-$diameter)/2)
+    $rect = [Drawing.Rectangle]::new([int](($sender.Width-$diameter)/2),$top,$diameter,$diameter)
+    $fill = $script:jerseyFill
+    $brush = [Drawing.SolidBrush]::new($fill)
+    $digits = [Drawing.Drawing2D.GraphicsPath]::new()
+    $transform = [Drawing.Drawing2D.Matrix]::new()
+    $ink = [Drawing.SolidBrush]::new($sender.ForeColor)
+    try {
+        $g.FillEllipse($brush,$rect)
+        [ClubBanner20]::Ring($g,$rect,$status.ForeColor)
+        $digits.AddString([string]$sender.Tag,$sender.Font.FontFamily,[int][Drawing.FontStyle]::Bold,[single]100,[Drawing.PointF]::Empty,[Drawing.StringFormat]::GenericDefault)
+        $bounds = $digits.GetBounds()
+        if ($bounds.Width -le 0 -or $bounds.Height -le 0) { return }
+        # Keep the entire ink rectangle inside 82 percent of the badge radius.
+        $diagonal = [Math]::Sqrt($bounds.Width*$bounds.Width + $bounds.Height*$bounds.Height)
+        $scale = [single][Math]::Min(0.82*$diameter/$diagonal,0.54*$diameter/$bounds.Height)
+        $transform.Translate([single]($rect.X+$diameter/2),[single]($rect.Y+$diameter/2))
+        $transform.Scale($scale,$scale)
+        $transform.Translate([single](-$bounds.X-$bounds.Width/2),[single](-$bounds.Y-$bounds.Height/2))
+        $digits.Transform($transform)
+        $g.FillPath($ink,$digits)
+    } finally {
+        $ink.Dispose()
+        $transform.Dispose()
+        $digits.Dispose()
+        $brush.Dispose()
+    }
+})
+$numberLabel.Font = [Drawing.Font]::new('Segoe UI',[single]($fontPixels * 2.8),'Bold','Pixel')
+$nameBand.Controls.Add($status)
+$status.Dock = 'Fill'
+$nameBand.Controls.Add($positionBadge)
+$nameBand.Controls.Add($numberLabel)
+$headerText.Controls.Add($nameBand)
+$nameBand.Height = [int]($numberLabel.Font.Height * 1.32) + 8
+$seasonAwards=New-Object Windows.Forms.FlowLayoutPanel
+$seasonAwards.WrapContents=$false
+$seasonAwards.AutoScroll=$true
+$seasonAwards.Visible=$false
+# Draw once at high resolution so both sizes use the same gold artwork.
+$grid.Add_CellPainting({
+    param($sender,$e)
+    if ($e.RowIndex -lt 0 -or $e.ColumnIndex -lt 0) { return }
+    $cell=$sender.Rows[$e.RowIndex].Cells[$e.ColumnIndex]
+    if ($cell.Tag -ne 'WorldSeriesChampion') { return }
+    $e.Paint($e.ClipBounds,$e.PaintParts)
+    $bounds=$e.CellBounds
+    $side=[Math]::Min($e.CellStyle.Padding.Right-2,$bounds.Height-4)
+    $textBounds=$cell.ContentBounds
+    $x=$bounds.Left+$textBounds.Right+2
+    $y=$bounds.Top+[int](($bounds.Height-$side)/2)
+    if ($side -gt 0) { $e.Graphics.DrawImage($champCup,[Drawing.Rectangle]::new($x,$y,$side,$side)) }
+    $e.Handled=$true
+})
+$seasonIcons=[ordered]@{}
+$cardHints=[CardHints]::new($grid,$fontPixels)
+$seasonTips=$cardHints.Tips
+foreach ($tabKey in $buttons.Keys) {
+    $seasonTips.SetToolTip($buttons[$tabKey],"Open $($buttons[$tabKey].Text)")
+}
+$script:navDriver=[CareerNavigation]::new($grid)
+$script:zoomLevels=@(80,90,100,110,125,150)
+$script:zoomIndex=2
+$script:zoomFile=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'APC Career Card\grid-size.txt'
+try {
+    $savedZoom=[int][IO.File]::ReadAllText($script:zoomFile)
+    if ($savedZoom -in $script:zoomLevels) { $script:zoomIndex=[array]::IndexOf($script:zoomLevels,$savedZoom) }
+} catch {}
+$script:zoomFonts=@{}
+$script:gridReady=$false
+function Set-GridPins {
+    if (!$script:gridReady -or !$grid.Columns.Count -or $grid.ClientSize.Width -lt 10) { return }
+    $cols=@($grid.Columns | Where-Object Visible | Sort-Object DisplayIndex)
+    $maxPin=[int]($grid.ClientSize.Width*0.55)
+    $pinCount=0
+    foreach ($col in $cols) {
+        if ($col.Name -notin 'Season','Age','Team','Opp','Lg','Round','bWAR','Years','Seasons' -or $col.Width -gt $maxPin) { break }
+        $maxPin-=$col.Width
+        $pinCount++
+    }
+    for ($n=$cols.Count-1;$n -ge $pinCount;$n--) {
+        if ($cols[$n].Frozen) { $cols[$n].Frozen=$false }
+    }
+    for ($n=0;$n -lt $pinCount;$n++) {
+        if (!$cols[$n].Frozen) { $cols[$n].Frozen=$true }
+    }
+}
+function Set-GridZoom([int]$idx,[bool]$save) {
+    $script:zoomIndex=[Math]::Max(0,[Math]::Min(5,$idx))
+    $pct=$script:zoomLevels[$script:zoomIndex]
+    if (!$script:zoomFonts.ContainsKey($pct)) {
+        $pixels=[single]($fontPixels*$pct/100)
+        $script:zoomFonts[$pct]=@([Drawing.Font]::new('Arial',$pixels,'Regular','Pixel'),[Drawing.Font]::new('Arial',$pixels,'Bold','Pixel'))
+    }
+    $script:statBodyFont=$script:zoomFonts[$pct][0]
+    $script:statBoldFont=$script:zoomFonts[$pct][1]
+    if ($txPanel.Visible) { Show-Timeline210 }
+    $sizeReadout.Text="$pct%"
+    $minusSize.Enabled=$idx -gt 0
+    $plusSize.Enabled=$idx -lt 5
+    $oldTop=$grid.FirstDisplayedScrollingRowIndex
+    $grid.Font=$script:statBodyFont
+    $grid.DefaultCellStyle.Font=$script:statBodyFont
+    $grid.ColumnHeadersDefaultCellStyle.Font=$script:statBoldFont
+    $grid.RowTemplate.Height=$script:statBodyFont.Height+8
+    foreach ($col in $grid.Columns) { $col.HeaderCell.Style.Font=$script:statBoldFont }
+    foreach ($line in $grid.Rows) {
+        if ($line.HasDefaultCellStyle -and $line.DefaultCellStyle.Font) { $line.DefaultCellStyle.Font=$script:statBoldFont }
+        foreach ($cell in $line.Cells) {
+            if (!$cell.HasStyle) { continue }
+            if ($cell.Style.Font) { $cell.Style.Font=$script:statBoldFont }
+            if ($cell.Tag -eq 'WorldSeriesChampion') { $cell.Style.Padding=[Windows.Forms.Padding]::new(4,4,($script:statBodyFont.Height+4),4) }
+        }
+    }
+    if ($grid.Columns.Count) {
+        $grid.AutoResizeColumns()
+        $grid.AutoResizeRows()
+        Set-GridPins
+        if ($oldTop -ge 0) { $script:navDriver.DownTo($oldTop) }
+    }
+    $grid.RefreshTools()
+    if ($save) {
+        try {
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($script:zoomFile))
+            [IO.File]::WriteAllText($script:zoomFile,[string]$pct)
+        } catch { $seasonTips.SetToolTip($sizeReadout,'Text size changed for this session only. Could not save preferences.') }
+    }
+}
+$gridTools=New-Object Windows.Forms.FlowLayoutPanel
+$gridTools.AutoSize=$true
+$gridTools.AutoSizeMode='GrowAndShrink'
+$gridTools.WrapContents=$false
+$gridTools.Margin=[Windows.Forms.Padding]::new(8,2,0,0)
+$gridTools.BackColor=$script:theme19.ToolBar
+$gridTools.Font=$toolsFont16
+function New-GridTool($caption,$hint,$handler) {
+    $tool=New-Object Windows.Forms.Button
+    $tool.AutoSize=$true
+    $tool.Font=$toolsFont16
+    $tool.AutoSizeMode='GrowAndShrink'
+    $tool.FlatStyle='Flat'
+    $tool.FlatAppearance.BorderSize=0
+    $tool.ForeColor=$script:theme19.ToolInk
+    $tool.Margin=[Windows.Forms.Padding]::new(1)
+    $tool.Padding=[Windows.Forms.Padding]::new(7,5,7,5)
+    $tool.Text=$caption
+    $tool.AccessibleName=$hint
+    $seasonTips.SetToolTip($tool,$hint)
+    $tool.Add_Click($handler)
+    $gridTools.Controls.Add($tool)
+    return $tool
+}
+$prevStats=New-GridTool '◀ Prev' 'Previous columns  ·  Shift + wheel' { $script:navDriver.Page(-1) }
+$nextStats=New-GridTool 'Next ▶' 'Next columns  ·  Shift + wheel' { $script:navDriver.Page(1) }
+$minusSize=New-GridTool 'A−' 'Decrease table text size' { Set-GridZoom ($script:zoomIndex-1) $true }
+$sizeReadout=New-GridTool '100%' 'Reset table text size to 100%' { Set-GridZoom 2 $true }
+$plusSize=New-GridTool 'A+' 'Increase table text size' { Set-GridZoom ($script:zoomIndex+1) $true }
+$script:modes208=@('Expanded','Balanced','Compact','Stats Focus')
+$script:file208=Join-Path ([IO.Path]::GetDirectoryName($script:zoomFile)) 'display-density.txt'
+$script:density208='Balanced'
+$script:return208='Balanced'
+try {
+    $saved208=[IO.File]::ReadAllText($script:file208).Trim().Split([char]'|')
+    if ($saved208[0] -cin $script:modes208) {
+        $script:density208=$saved208[0]
+        if ($saved208.Count -gt 1 -and $saved208[1] -cin @('Expanded','Balanced','Compact')) { $script:return208=$saved208[1] }
+    }
+} catch {}
+$script:compactCard=($script:density208 -in @('Compact','Stats Focus'))
+$script:focusCard=($script:density208 -eq 'Stats Focus')
+$script:restoreWindow208=$false
+$script:pinEnabled=$true
+$script:collapsed209=$false
+function Update-PinnedTotal {
+    $chosen=$null
+    if ($script:pinEnabled -and $script:gridReady -and $script:statView -and $script:statFooters.Count) {
+        $chosen=$script:statFooters[$script:statFooters.Count-1]
+        if ($script:mode -eq 'fielding') {
+            $pool=@($script:statFooters | Where-Object { $_.Cells['Pos'].Value -ne 'OF' })
+            if (!$pool.Count) { $pool=@($script:statFooters) }
+            $high=-1.0
+            foreach ($r in $pool) {
+                $ip=0.0
+                [void][double]::TryParse([string]$r.Cells['Inn'].Value,[Globalization.NumberStyles]::AllowDecimalPoint,[cultureinfo]::InvariantCulture,[ref]$ip)
+                $weight=$ip*100000+[int]$r.Cells['G'].Value
+                if ($r.Cells['dWAR'].Value) { $weight+=1e12 }
+                if ($weight -gt $high) { $chosen=$r; $high=$weight }
+            }
+        }
+    }
+    $grid.PinTotal($chosen)
+}
+function Set-CardDisplay([bool]$compact) {
+    $script:compactCard=$compact
+    $hideArt209=$compact -or $script:collapsed209
+    $toggle209.Text=if ($script:collapsed209) { 'Show details' } else { 'Hide details' }
+    $toggle209.Enabled=!$script:focusCard
+    $live.Visible=(!$script:focusCard -and $script:boardAvailable15)
+    $numberHistory.Visible=(!$hideArt209 -and $null -ne $numberHistory.Tag -and $numberHistory.Controls.Count -gt 1)
+    $compactButton.Text="$($script:density208) ▼" 
+    $focusButton.Text=if ($script:focusCard) { 'Exit focus' } else { 'Stats Focus' }
+    $focusButton.BackColor=if ($script:focusCard) { $script:theme19.Focus } else { $gridTools.BackColor }
+    $header.SuspendLayout()
+    try {
+        $portrait.Visible=!$hideArt209 -and ($null -ne $portrait.Image)
+        $logo.Visible=!$hideArt209 -and ($null -ne $logo.Image)
+        $uniform.Visible=!$hideArt209 -and $showUniform.Checked -and ($null -ne $uniform.Image)
+    } finally { $header.ResumeLayout($true) }
+    if ($script:gridReady) {
+        Resize-CardHeader
+        $form.PerformLayout()
+        Set-GridPins
+        $grid.RefreshTools()
+    }
+}
+function Set-Density208([string]$mode208) {
+    if ($mode208 -notin $script:modes208 -or $mode208 -eq $script:density208) { return }
+    $enter208=($mode208 -eq 'Stats Focus')
+    $exit208=$script:focusCard
+    if ($enter208) {
+        $script:return208=$script:density208
+        $script:priorState=$form.WindowState
+        $script:priorBounds=if ($form.WindowState -eq 'Normal') { $form.Bounds } else { $form.RestoreBounds }
+        $script:restoreWindow208=($form.WindowState -eq 'Normal')
+    }
+    $script:collapsed209=$false
+    $script:density208=$mode208
+    $script:focusCard=$enter208
+    $script:compactCard=($mode208 -in @('Compact','Stats Focus'))
+    if ($script:gridReady) {
+        $script:profileOpen206=($mode208 -eq 'Expanded')
+        $script:expanded14=($mode208 -eq 'Expanded')
+        Show-Profile206
+        Show-SeasonAwards14
+    }
+    if ($enter208) { $form.WindowState='Maximized' }
+    elseif ($exit208 -and $script:restoreWindow208) {
+        $form.WindowState='Normal'
+        $form.Bounds=$script:priorBounds
+        $script:restoreWindow208=$false
+    }
+    Set-CardDisplay $script:compactCard
+    try {
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($script:file208))
+        [IO.File]::WriteAllText($script:file208,($mode208+'|'+$script:return208))
+        $seasonTips.SetToolTip($compactButton,'Display density · saved for future sessions')
+    } catch {
+        $seasonTips.SetToolTip($compactButton,'Display density changed for this session only. Could not save preferences.')
+    }
+}
+function Switch-StatsFocus {
+    if ($script:focusCard) { Set-Density208 $script:return208 }
+    else { Set-Density208 'Stats Focus' }
+}
+$compactButton=New-GridTool "$($script:density208) ▼" 'Display density · Expanded, Balanced, Compact or Stats Focus' {
+    foreach ($item208 in $densityMenu208.Items) { $item208.Checked=($item208.Text -eq $script:density208) }
+    $densityMenu208.Show($compactButton,0,$compactButton.Height)
+}
+$focusButton=New-GridTool 'Stats Focus' 'Maximize the stats view. Escape restores the previous view.' { Switch-StatsFocus }
+if ($script:focusCard) { $focusButton.Text='Exit focus' }
+function Switch-Details209 {
+    if ($script:focusCard -or !$script:gridReady) { return }
+    $row209=$grid.FirstDisplayedScrollingRowIndex
+    $script:collapsed209=!$script:collapsed209
+    Set-CardDisplay $script:compactCard
+    if ($row209 -ge 0 -and $grid.Visible) { $script:navDriver.DownTo($row209) }
+}
+$toggle209=New-GridTool 'Hide details' 'Show or hide player details temporarily (F4). Keep the replay scoreboard.' { Switch-Details209 }
+$toggle209.Enabled=$false
+$pinButton=New-GridTool 'Unpin totals' 'Toggle sticky career totals for long tables' {
+    $script:pinEnabled=!$script:pinEnabled
+    $pinButton.Text=if ($script:pinEnabled) { 'Unpin totals' } else { 'Pin totals' }
+    Update-PinnedTotal
+}
+$form.KeyPreview=$true
+$form.Add_KeyDown({
+    param($sender,$e)
+    if ($e.KeyCode -eq 'F4' -and $e.Modifiers -eq [Windows.Forms.Keys]::None -and $script:gridReady -and !$script:focusCard) {
+        $e.SuppressKeyPress=$true
+        Switch-Details209
+        return
+    }
+    if ($script:focusCard -and $e.KeyCode -eq 'Escape') {
+        $e.SuppressKeyPress=$true
+        Switch-StatsFocus
+    }
+})
+$nav.Controls.Add($gridTools)
+# Wrap between navigation/zoom, display mode, scrolling and menu groups.
+function New-ToolGroup16 {
+    $group16=[Windows.Forms.FlowLayoutPanel]::new()
+    $group16.AutoSize=$true
+    $group16.AutoSizeMode='GrowAndShrink'
+    $group16.WrapContents=$false
+    $group16.Margin=[Windows.Forms.Padding]::new(8,2,0,2)
+    $group16.BackColor=$script:theme19.ToolBar
+    $group16.Font=$toolsFont16
+    $nav.Controls.Add($group16)
+    return $group16
+}
+$display16=New-ToolGroup16
+foreach ($action16 in @($compactButton,$toggle209,$focusButton,$pinButton)) { $display16.Controls.Add($action16) }
+$minusSize.Margin=[Windows.Forms.Padding]::new(4,1,1,1)
+$rowTools=New-Object Windows.Forms.FlowLayoutPanel
+$rowTools.AutoSize=$true
+$rowTools.AutoSizeMode='GrowAndShrink'
+$rowTools.WrapContents=$false
+$rowTools.Margin=[Windows.Forms.Padding]::new(8,2,0,2)
+$rowTools.BackColor=$gridTools.BackColor
+$rowTools.Font=$gridTools.Font
+$upPage=New-GridTool '▲' 'Page up' { $script:navDriver.DownTo($grid.FirstDisplayedScrollingRowIndex-[Math]::Max(1,$grid.PageRows()-1)) }
+$rowTools.Controls.Add($upPage)
+$rowSlide=New-Object Windows.Forms.TrackBar
+$rowSlide.AccessibleName='Scroll through statistic rows'
+$rowSlide.AutoSize=$false
+$rowSlide.Size=[Drawing.Size]::new(132,28)
+$rowSlide.Anchor='Left'
+$rowSlide.Margin=[Windows.Forms.Padding]::new(0,2,0,2)
+$rowSlide.TickStyle='None'
+$rowSlide.BackColor=$rowTools.BackColor
+$rowSlide.Enabled=$false
+$seasonTips.SetToolTip($rowSlide,'Drag left for earlier rows or right for later rows')
+$rowTools.Controls.Add($rowSlide)
+$downPage=New-GridTool '▼' 'Page down' { $script:navDriver.DownTo($grid.FirstDisplayedScrollingRowIndex+[Math]::Max(1,$grid.PageRows()-1)) }
+$rowTools.Controls.Add($downPage)
+$nav.Controls.Add($rowTools)
+function Set-StatLayout($preset,[bool]$persist) {
+    $wanted=switch ($preset) {
+        'Standard' { 'Season Age Team Lg Round Years Seasons Pos G GS W L SV ERA IP H R ER HR BB SO AB RBI SB BA OBP SLG OPS Inn PO A E Fld%' -split ' ' }
+        'Advanced' { 'Season Age Team Lg Round Years Seasons Pos G AB IP Inn bWAR dWAR ERA FIP WHIP H9 HR9 BB9 SO9 SO/BB K% BB% BAA BF BA OBP SLG OPS TB 2B 3B BB SO SB CS CS% PB RF/9 RF/G Fld% Awards' -split ' '; 'Lg Fld%' }
+        'Custom' { $script:userColumns }
+        default { $script:availableStats }
+    }
+    if ($preset -eq 'Standard' -and $script:mode -eq 'postseason') { $wanted=@($wanted)+@('Awards') }
+    $grid.CurrentCell=$null
+    foreach ($c in $grid.Columns) {
+        $c.Visible=($c.Name -in $script:availableStats -and ($c.Name -in $wanted -or $c.Name -in $script:alwaysStats))
+    }
+    $layoutButton.Text="$preset ▼"
+    $script:layoutName=$preset
+    $sort=$script:gridSorts[$script:statView]
+    if ($sort -and !$grid.Columns[$sort.Column].Visible) {
+        $script:gridSorts.Remove($script:statView)
+        Apply-StatOrder
+    }
+    if ($persist) {
+        try {
+            [void][IO.Directory]::CreateDirectory((Split-Path $script:layoutPath))
+            [IO.File]::WriteAllLines($script:layoutPath,[string[]](@($preset)+$script:userColumns))
+        } catch { [void][Windows.Forms.MessageBox]::Show('View applied. Could not save your settings.') }
+        $grid.AutoResizeColumns()
+        Set-GridPins
+        $grid.HorizontalScrollingOffset=0
+        Resize-CardHeader
+        $grid.Invalidate()
+    }
+}
+function Initialize-StatLayout {
+    $script:availableStats=@($grid.Columns | Where-Object Visible | ForEach-Object Name)
+    $script:layoutPath=Join-Path (Split-Path $script:zoomFile) ('layout-'+($script:statView -replace '[^a-zA-Z]','-')+'.txt')
+    $saved=@()
+    try { $saved=@([IO.File]::ReadAllLines($script:layoutPath)) } catch {}
+    $script:userColumns=@($saved | Select-Object -Skip 1)
+    $script:hadCustom=$script:userColumns.Count -gt 0
+    $choice='All Stats'
+    if ($saved.Count -and $saved[0] -in 'Standard','Advanced','All Stats','Custom') { $choice=$saved[0] }
+    Set-StatLayout $choice $false
+}
+function Show-StatChooser {
+    $dlg=[Windows.Forms.Form]::new()
+    try {
+        $dlg.Text='Choose columns'
+        $dlg.StartPosition='CenterParent'
+        $dlg.AutoScaleMode='None'
+        $dlg.Font=$layoutMenu.Font
+        $u=$dlg.Font.Height
+        $dw=[int][Math]::Min(12*$u, [Windows.Forms.Screen]::FromControl($form).WorkingArea.Width*0.9)
+        $dh=[int][Math]::Min(21*$u, [Windows.Forms.Screen]::FromControl($form).WorkingArea.Height*0.8)
+        $dlg.ClientSize=[Drawing.Size]::new($dw,$dh)
+        $dlg.FormBorderStyle='FixedDialog'
+        $dlg.MaximizeBox=$false
+        $list=[Windows.Forms.CheckedListBox]::new()
+        $list.Font=$dlg.Font
+        $list.SetBounds(10,10,($dw-20),($dh-2*$u-24))
+        $list.CheckOnClick=$true
+        foreach ($name in $script:availableStats) {
+            if ($name -notin $script:alwaysStats) { [void]$list.Items.Add([string]$name,[bool]$grid.Columns[$name].Visible) }
+        }
+        $ok=[Windows.Forms.Button]::new()
+        $ok.Text='Apply'
+        $ok.DialogResult='OK'
+        $ok.SetBounds(($dw-2*5*$u),($dh-2*$u), (5*$u-10),[int]($u*1.6))
+        $cancel=[Windows.Forms.Button]::new()
+        $cancel.Text='Cancel'
+        $cancel.DialogResult='Cancel'
+        $cancel.SetBounds(($dw-1*5*$u),($dh-2*$u), (5*$u-10),[int]($u*1.6))
+        $dlg.Controls.AddRange([Windows.Forms.Control[]]@($list,$ok,$cancel))
+        $dlg.AcceptButton=$ok
+        $dlg.CancelButton=$cancel
+        $viewAtOpen=$script:statView
+        Set-Dialog19 $dlg
+    if ($dlg.ShowDialog($form) -eq 'OK' -and $viewAtOpen -eq $script:statView) {
+            $script:userColumns=@($script:userColumns | Where-Object { $_ -notin $script:availableStats })+@($list.CheckedItems)
+            if ($script:mode -eq 'fielding' -and 'PB' -notin $script:availableStats -and !$script:hadCustom) { $script:userColumns+=@('PB','SB','CS','CS%') }
+            $script:hadCustom=$true
+            $script:userColumns+=@('Season','Team')
+            $script:userColumns=@($script:userColumns | Select-Object -Unique)
+            Set-StatLayout 'Custom' $true
+        }
+    } finally { $dlg.Dispose() }
+}
+$script:alwaysStats='Season','Team','Opp','Years','Seasons','Pos','Round'
+$layoutMenu=[Windows.Forms.ContextMenuStrip]::new()
+$layoutMenu.Font=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.45),'Regular','Pixel')
+$layoutMenu.ShowCheckMargin=$true
+$layoutMenu.ShowImageMargin=$false
+$menuGap=[int]($fontPixels*0.42)
+$densityMenu208=[Windows.Forms.ContextMenuStrip]::new()
+$densityMenu208.Font=$layoutMenu.Font
+$densityMenu208.ShowCheckMargin=$true
+$densityMenu208.ShowImageMargin=$false
+$densityMenu208.AccessibleName='Display density'
+foreach ($modeName208 in $script:modes208) {
+    $choice208=[Windows.Forms.ToolStripMenuItem]::new()
+    $choice208.Text=$modeName208
+    $choice208.Font=$layoutMenu.Font
+    $choice208.Padding=[Windows.Forms.Padding]::new($menuGap,$menuGap,($menuGap*2),$menuGap)
+    $choice208.Add_Click({ param($sender208,$event208) Set-Density208 $sender208.Text })
+    [void]$densityMenu208.Items.Add($choice208)
+}
+$form.Add_FormClosed({ $densityMenu208.Dispose() })
+foreach ($caption in 'All Stats','Standard','Advanced','Custom','Choose columns…') {
+    $item=$layoutMenu.Items.Add($caption)
+    $item.Font=$layoutMenu.Font
+    $item.Padding=[Windows.Forms.Padding]::new($menuGap,$menuGap,($menuGap*2),$menuGap)
+    $item.Add_Click({
+        if (!$script:statView) { return }
+        if ($this.Text -like 'Choose*') { Show-StatChooser } else { Set-StatLayout $this.Text $true }
+    })
+}
+$layoutButton=New-GridTool 'All Stats ▼' 'Select stats or choose individual columns' {
+    if (!$script:statView) { return }
+    foreach ($entry in $layoutMenu.Items) { $entry.Checked=$entry.Text -eq $script:layoutName }
+    $layoutMenu.Items[3].Enabled=$script:hadCustom
+    $layoutMenu.Show($layoutButton,0,$layoutButton.Height)
+}
+$layoutButton.Font=$navFont16
+$layoutButton.Visible=$false
+$menus16=New-ToolGroup16
+$menus16.Controls.Add($layoutButton)
+$viewMenu16=[Windows.Forms.ContextMenuStrip]::new()
+$viewMenu16.Font=$layoutMenu.Font
+$viewMenu16.ShowImageMargin=$false
+$viewMenu16.ShowCheckMargin=$true
+$viewMenu16.AccessibleName='View options'
+$art215=[Windows.Forms.CheckBox]::new()
+$art215.Text='Use trophy artwork'
+$art215.Checked=$true
+$art215.Add_CheckedChanged({ Update-Card })
+$form.Add_FormClosed({ $art215.Dispose() })
+$showTitles213=[Windows.Forms.CheckBox]::new()
+$showTitles213.Text='Show statistical title icons'
+$showTitles213.Checked=$true
+$showTitles213.Add_CheckedChanged({ Update-Card })
+$form.Add_FormClosed({ $showTitles213.Dispose() })
+foreach ($setting16 in @($replay,$replayOnly,$showStory,$byTeam,$scope,$showUniform,$showNick,$showTitles213,$art215)) {
+    $choice16=[Windows.Forms.ToolStripMenuItem]::new()
+    $choice16.Tag=$setting16
+    $choice16.Font=$viewMenu16.Font
+    $choice16.Padding=[Windows.Forms.Padding]::new($menuGap,$menuGap,($menuGap*2),$menuGap)
+    $choice16.Add_Click({
+        param($sender16,$event16)
+        $target16=$sender16.Tag
+        if ($target16.Enabled -and $target16.Visible) { $target16.Checked=!$target16.Checked }
+    })
+    [void]$viewMenu16.Items.Add($choice16)
+}
+$viewButton16=New-GridTool 'View Options ▼' 'Replay, career filters, uniforms and nicknames' {
+    foreach ($entry16 in $viewMenu16.Items) {
+        $source16=$entry16.Tag
+        $entry16.Text=$source16.Text
+        $entry16.Checked=$source16.Checked
+        $entry16.Enabled=$source16.Enabled
+        $entry16.Available=$source16.Visible
+    }
+    $viewMenu16.Show($viewButton16,0,$viewButton16.Height)
+}
+$viewButton16.Font=$navFont16
+$menus16.Controls.Add($viewButton16)
+$form.Add_FormClosed({ $viewMenu16.Dispose(); $options.Dispose() })
+$settings19=New-GridTool 'Settings' 'Appearance and theme' { Show-Appearance19 }
+$menus16.Controls.Add($settings19)
+foreach ($section219 in @($minusSize,$toggle209,$focusButton,$pinButton,$viewButton16,$settings19)) {
+    [Navigation219]::Divider($section219)
+}
+$sizeReadout.Font=$navFont16
+$sizeReadout.Padding=[Windows.Forms.Padding]::new(5,4,5,4)
+$nav.FirstTool=$gridTools
+
+$grid.ConnectSlider($rowSlide)
+
+Set-GridZoom $script:zoomIndex $false
+$form.Add_ResizeEnd({ Set-GridPins })
+$grid.Add_SizeChanged({ if ($script:gridReady -and $form.WindowState -ne 'Minimized') { Set-GridPins } })
+
+$seasonIconSide=[int][Math]::Min(64,$nameBand.Height-5)
+foreach ($awardName in (@($awardControls.Keys) + @('World Series champion'))) {
+    if ($awardName -eq 'World Series Winner') { continue }
+    $imageBox=[HeaderAward217]::new()
+    $imageBox.Size=[Drawing.Size]::new($seasonIconSide,$seasonIconSide)
+    $imageBox.SizeMode='Zoom'
+    $imageBox.Image=if ($awardName -eq 'World Series champion') { $champCup } else { $awardControls[$awardName].Icon.Image }
+    $imageBox.Margin=[Windows.Forms.Padding]::new(0,2,6,2)
+    $imageBox.Cursor=[Windows.Forms.Cursors]::Hand
+    if ($awardName -eq 'World Series champion') { $imageBox.Cursor=[Windows.Forms.Cursors]::Default } else { $imageBox.Add_Click($openHonors) }
+    $seasonAwards.Controls.Add($imageBox)
+    $seasonIcons[$awardName]=$imageBox
+}
+$status.Controls.Add($seasonAwards)
+$nickChip=New-Object Windows.Forms.Label
+$nickChip.Visible=$false
+$nickChip.UseMnemonic=$false
+$nickChip.TextAlign='MiddleLeft'
+$nickChip.Font=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.62),'Italic','Pixel')
+$status.Controls.Add($nickChip)
+function Place-SeasonAwards {
+    $start=$status.PreferredWidth+8
+    $nickRoom=$status.ClientSize.Width-$start-([int]$script:seasonIconCount*($seasonIconSide+6))
+    if ($nickChip.Text -and ($nickChip.PreferredWidth+24 -le $nickRoom)) {
+        $nickWidth=$nickChip.PreferredWidth+6
+        $nickChip.SetBounds(($start+5),0,$nickWidth,$status.ClientSize.Height)
+        $nickChip.Visible=$true
+        $start+=$nickWidth+18
+    } else { $nickChip.Visible=$false }
+    if (!$script:seasonIconCount) { $seasonAwards.Visible=$false; return }
+    $room=$status.ClientSize.Width-$start
+    $width=[Math]::Min(([int][Math]::Floor($room/($seasonIconSide+6)))*($seasonIconSide+6),$script:seasonIconCount*($seasonIconSide+6))
+    if ($width -lt $seasonIconSide) { $seasonAwards.Visible=$false; return }
+    $seasonAwards.SetBounds($start,[Math]::Max(0,[int](($status.Height-$seasonIconSide-4)/2)),$width,$status.Height)
+    $seasonAwards.Visible=$true
+}
+$status.Add_SizeChanged({ Place-SeasonAwards })
+$status.Add_TextChanged({ Place-SeasonAwards })
+# Fit the entire original card and crest in the available header height.
+if (!('CareerCardArtwork' -as [type])) {
+    Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+public sealed class CareerCardArtwork : PictureBox {
+    public bool CenterArtwork { get; set; }
+    public bool CardFrame { get; set; }
+    public CareerCardArtwork() { ResizeRedraw = true; DoubleBuffered = true; }
+    protected override void OnPaint(PaintEventArgs e) {
+        if (Image == null) return;
+        int width = ClientSize.Width - Padding.Horizontal;
+        int height = ClientSize.Height - Padding.Vertical;
+        if (width <= 0 || height <= 0) return;
+        double scale = Math.Min((double)width / Image.Width, (double)height / Image.Height);
+        int w = Math.Max(1, (int)Math.Round(Image.Width * scale));
+        int h = Math.Max(1, (int)Math.Round(Image.Height * scale));
+        int x=Padding.Left+(width-w)/2;
+        int y=Padding.Top+(CenterArtwork ? (height-h)/2 : 0);
+        Graphics g=e.Graphics;
+        var state=g.Save();
+        try {
+            if(CardFrame && x>=3 && y>=3){
+                using(var edge=new Pen(Color.FromArgb(70,ForeColor)))
+                    g.DrawRectangle(edge,x-2,y-2,w+3,h+3);
+                using(var shadow=new Pen(Color.FromArgb(24,Color.Black),2f))
+                    g.DrawLine(shadow,x-1,y+h+3,x+w+1,y+h+3);
+            }
+            g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            using(var attr=new System.Drawing.Imaging.ImageAttributes()){
+                attr.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
+                g.DrawImage(Image,new Rectangle(x,y,w,h),0,0,Image.Width,Image.Height,GraphicsUnit.Pixel,attr);
+            }
+        } finally { g.Restore(state); }
+    }
+}
+'@
+}
+$portrait = New-Object CareerCardArtwork
+$portrait.Dock = 'Left'
+$portrait.CenterArtwork=$true
+$portrait.CardFrame=$true
+$portrait.SizeMode = 'Zoom'
+$portrait.BackColor = $script:theme19.Canvas
+$portrait.Visible = $false
+$header = New-Object Windows.Forms.Panel
+$header.Dock = 'Top'
+$header.Height = $status.Height
+$baseHeaderHeight = $status.Height + $identityBar.Height
+# Two identity lines share a single number badge and club background.
+$bannerFont199=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*3.55),[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
+$status.Font=$bannerFont199
+$status.UseMnemonic=$false
+$bio.AutoEllipsis=$true
+$banner199=[ClubBanner20]::new()
+$inset20=[int]($fontPixels*0.32)
+$banner199.Padding=[Windows.Forms.Padding]::new((2*$inset20),$inset20,(2*$inset20),$inset20)
+$banner199.Dock='Top'
+$lines199=[Windows.Forms.Panel]::new()
+$lines199.Dock='Fill'
+$lines199.Controls.Add($identityBar)
+$lines199.Controls.Add($nameBand)
+$banner199.Controls.Add($lines199)
+$banner199.Controls.Add($numberLabel)
+$banner199.Height=$nameBand.Height+$identityBar.Height+$banner199.Padding.Vertical
+$headerText.Controls.Add($banner199)
+$numberLabel.Width=[int]($fontPixels*7.85)
+$positionBadge.AutoEllipsis=$true
+$positionBadge.UseMnemonic=$false
+$nickChip.Font=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.86),[Drawing.FontStyle]::Italic,[Drawing.GraphicsUnit]::Pixel)
+$bio.Font = [Drawing.Font]::new('Segoe UI',[single]($fontPixels * 1.55),'Bold','Pixel')
+$seasonHighlight.Font=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.72),'Bold','Pixel')
+$bio.Font=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*2.12),'Bold','Pixel')
+$identityBar.BackColor=$script:theme19.Identity
+$bio.BackColor=$identityBar.BackColor
+$bio.ForeColor=$script:theme19.IdentityInk
+$bio.UseMnemonic=$false
+$ageChip=New-Object Windows.Forms.Label
+$ageChip.Font=[Drawing.Font]::new('Segoe UI',[single]($fontPixels*1.85),'Bold','Pixel')
+$ageChip.TextAlign='MiddleCenter'
+$ageChip.Dock='Left'
+$ageChip.BackColor=[Drawing.Color]::FromArgb(20,51,85)
+$ageChip.ForeColor=[Drawing.Color]::White
+$identityBar.Controls.Add($ageChip)
+$identityBar.Controls.SetChildIndex($bio,0)
+$highlightCaption.Font=$panelTitle17
+$highlightCaption.ForeColor=$script:theme19.Gold
+$seasonHonor.BackColor=$script:theme19.SeasonHonors
+$seasonHonor.ForeColor=$script:theme19.Mint
+$awardPeriod.Font=$bioLabelFont
+$awardPeriod.ForeColor=$seasonHonor.ForeColor
+$leagueSummary.ForeColor=$script:theme19.Rank
+$warLine.Padding=[Windows.Forms.Padding]::new(10,6,8,6)
+foreach ($linkButton in @($details,$web)) { $linkButton.Font=$facts.Font }
+$identityBar.Height=[Math]::Max($actions.PreferredSize.Height+6,$bio.Font.Height+16)
+$identityBar.Height = [Math]::Max($identityBar.Height,$bio.Font.Height + 16)
+$summary.Font = $facts.Font
+$summary.Height = $summary.Font.Height + 12
+$honors.Font = [Drawing.Font]::new('Segoe UI Symbol',[single]($fontPixels * 1.25),'Bold','Pixel')
+$honors.Height = $honors.Font.Height + 20
+$portrait.Width = 4 * [int]($baseHeaderHeight * 0.78)
+$portrait.Padding=[Windows.Forms.Padding]::new([int]($fontPixels*0.55))
+$portrait.AccessibleName='Player photograph or baseball card'
+$logo = New-Object CareerCardArtwork
+$logo.Dock = 'Right'
+$logo.CenterArtwork=$true
+$logo.SizeMode = 'Zoom'
+$logo.Width = 2 * $baseHeaderHeight
+$logo.Padding = [Windows.Forms.Padding]::new([int]($fontPixels*0.60))
+$logo.AccessibleName='Team logo'
+$logo.BackColor = $script:theme19.Canvas
+$logo.Visible = $false
+$header.Controls.Add($logo)
+$header.Controls.Add($headerText)
+$header.Controls.Add($portrait)
+$logo.SendToBack()
+$form.Controls.Add($header)
+function Set-Identity199 {
+    foreach ($panel199 in @($banner199,$lines199,$nameBand,$identityBar,$actions,$bio,$ageChip,$positionBadge,$seasonAwards,$nickChip)) {
+        $panel199.BackColor=$status.BackColor
+        $panel199.ForeColor=$status.ForeColor
+    }
+    $ageChip.TextAlign='MiddleLeft'
+    $ageChip.Padding=[Windows.Forms.Padding]::new(12,0,0,0)
+    $ageChip.Width=$ageChip.PreferredWidth+[int]$fontPixels
+    $seasonTips.SetToolTip($positionBadge,$positionBadge.Text)
+    $seasonTips.SetToolTip($status,$status.Text)
+    $actions.Padding=[Windows.Forms.Padding]::new(0,0,8,0)
+    foreach ($button199 in @($details,$web)) {
+        $button199.FlatStyle='Flat'
+        $button199.UseVisualStyleBackColor=$false
+        $button199.BackColor=Mix-Club191 $status.BackColor $status.ForeColor 0.08
+        $button199.ForeColor=$status.ForeColor
+        $button199.FlatAppearance.BorderColor=Mix-Club191 $status.BackColor $status.ForeColor 0.35
+        $button199.FlatAppearance.MouseOverBackColor=Mix-Club191 $status.BackColor $status.ForeColor 0.22
+        $button199.FlatAppearance.MouseDownBackColor=Mix-Club191 $status.BackColor $status.ForeColor 0.29
+    }
+    $portrait.ForeColor=$form.ForeColor
+    $banner199.Paper=$script:theme19.Canvas
+    $banner199.Invalidate($true)
+    foreach ($layer20 in @($lines199,$nameBand,$identityBar,$actions,$positionBadge,$bio,$ageChip)) {
+        $layer20.BackColor=[Drawing.Color]::Transparent
+    }
+}
+function Size-Identity199 {
+    $space199=$header.ClientSize.Width
+    if ($space199 -lt 100) { return }
+    $reserved199=[int]($fontPixels*50)
+    if ($uniform.Visible) { $space199-=$uniform.Width }
+    $photo199=if ($portrait.Visible) { [int][Math]::Min(3.28*$baseHeaderHeight,0.15*$space199) } else { 0 }
+    $crest199=if ($logo.Visible) { [int][Math]::Min(3.62*$baseHeaderHeight,0.157*$space199) } else { 0 }
+    # Favor two or three columns when a small reduction in art width prevents stacking.
+    $reserve209=[int][Math]::Ceiling(($space199*0.18))
+    foreach ($threshold209 in 117,82) {
+        $wanted209=[int][Math]::Ceiling(($threshold209*$fontPixels))+$headerText.Padding.Horizontal+2
+        if ($space199-$wanted209 -ge [Math]::Max(100,$reserve209)) {
+            $reserved199=$wanted209
+            break
+        }
+    }
+    $budget199=[Math]::Max(0,($space199-$reserved199))
+    $art199=$photo199+$crest199
+    if ($art199 -gt $budget199) {
+        $ratio199=[Math]::Max(0.42,$budget199/[double]$art199)
+        $photo199=[int]($photo199*$ratio199)
+        $crest199=[int]($crest199*$ratio199)
+    }
+    if ($portrait.Visible) { $portrait.Width=[Math]::Max(48,$photo199) }
+    if ($logo.Visible) { $logo.Width=[Math]::Max(48,$crest199) }
+    $room199=$space199-$photo199-$crest199-$headerText.Padding.Horizontal-$banner199.Padding.Horizontal
+    if ($numberLabel.Visible) { $room199-=$numberLabel.Width }
+    if ($positionBadge.Visible) {
+        $positionBadge.Width=[Math]::Min(($positionBadge.PreferredWidth+22),[Math]::Max(80,[int]($room199*0.38)))
+        $room199-=$positionBadge.Width
+    }
+    $name199=[Windows.Forms.TextRenderer]::MeasureText($status.Text,$bannerFont199).Width+32
+    $status.Font=if (($name199 + $script:seasonIconCount*($seasonIconSide+6)) -gt $room199) { $statFont } else { $bannerFont199 }
+    Place-SeasonAwards
+}
+function Resize-ReplayBoard12 {
+    if (!$live.Visible) { return }
+    $available12=$live.ClientSize.Width-$live.Padding.Horizontal
+    if ($available12 -lt 100) { return }
+    foreach ($board12 in $replayTables.Values) {
+        if (!$board12.Panel.Visible) { continue }
+        $stripHeight12=if ($sampleStrip.Visible) { $sampleStrip.Height } else { $replayTitle.Height }
+        $height12=$live.Padding.Vertical+$stripHeight12+$board12.Panel.Height+2
+        if ($available12 -lt $board12.Panel.MinimumSize.Width) {
+            $height12+=[Windows.Forms.SystemInformation]::HorizontalScrollBarHeight
+        }
+        if ($insightLine.Visible) {
+            # Reserve exactly one line even when Windows reports a larger wrapped height.
+            $insightLine.Height=$insightLine.Font.Height+$insightLine.Padding.Vertical+6
+            $height12+=$insightLine.Height
+        }
+        $live.Height=$height12
+        break
+    }
+}
+function Resize-CardHeader {
+    if ($script:inHeaderLayout -or $headerText.ClientSize.Width -lt 100) { return }
+    $script:inHeaderLayout=$true
+    try {
+        Size-Identity199
+        Resize-ReplayBoard12
+        $width=[Math]::Max(1,$headerText.ClientSize.Width-$headerText.Padding.Horizontal)
+        $top=0
+        $identityBar.Height=[Math]::Max([Math]::Max($details.PreferredSize.Height,$web.PreferredSize.Height)+4,$bio.Font.Height+8)
+        $teamSpace=[Math]::Max(80,($width-$banner199.Padding.Horizontal-$ageChip.Width-$actions.Width-([int]$numberLabel.Visible*$numberLabel.Width)-24))
+        if ($bio.Text -and $bio.PreferredWidth -gt $teamSpace) {
+            $teamHeight=[Windows.Forms.TextRenderer]::MeasureText($bio.Text,$bio.Font,[Drawing.Size]::new($teamSpace,10000),[Windows.Forms.TextFormatFlags]::WordBreak).Height
+            $identityBar.Height=[Math]::Max($identityBar.Height,[Math]::Min(2*$bio.Font.Height+16,$teamHeight+12))
+        }
+        $banner199.Height=$nameBand.Height+$identityBar.Height+$banner199.Padding.Vertical
+        foreach ($plate110 in $plates110) { $plate110.Visible=$false }
+        foreach ($pool13 in $metricPools13.Values) { foreach ($item13 in $pool13) { $item13.Visible=$false } }
+        $profileTitle110.Visible=$false
+        $valueTitle110.Visible=$false
+        if ($script:compactCard -or $script:collapsed209) {
+            $bioArea.Height=0
+            if ($script:focusCard -or $script:collapsed209) {
+                $historyBand207.Height=0
+                $header.Height=$banner199.Height+$headerText.Padding.Vertical
+                return
+            }
+        } else {
+        $gap=[int][Math]::Max(4.0,0.46*$fontPixels)
+        $wide=$width -ge 82*$fontPixels
+        $triptych=$wide -and $width -ge 117*$fontPixels -and $warLine.Visible -and $highlightCaption.Visible
+        $profileTitle110.Visible=$true
+        $canExpand206=$profileTitle110.Tag -and $profileTitle110.Tag.More
+        $profileTitle110.Text=if (!$canExpand206) { 'PLAYER PROFILE' } elseif ($script:profileOpen206) { 'PLAYER PROFILE    − Less' } else { 'PLAYER PROFILE    + More' }
+        $profileTitle110.Cursor=if ($canExpand206) { [Windows.Forms.Cursors]::Hand } else { [Windows.Forms.Cursors]::Default }
+        $profileTitle110.BackColor=$script:theme19.Canvas
+        $profileTitle110.ForeColor=$script:theme19.BlueInk
+        $valueTitle110.Visible=$warLine.Visible
+        $valueTitle110.BackColor=$script:theme19.History
+        $valueTitle110.ForeColor=$script:theme19.HistoryInk
+        foreach ($head217 in @($highlightCaption,$profileTitle110,$valueTitle110)) {
+            $head217.Accent217=Mix-Club191 $status.BackColor $head217.ForeColor 0.42
+            $head217.Invalidate()
+        }
+        $seasonHighlight.BackColor=Mix-Club191 $script:theme19.Highlight $script:theme19.Canvas 0.23
+        $highlightCaption.BackColor=$seasonHighlight.BackColor
+        $leagueSummary.BackColor=$seasonHighlight.BackColor
+        $warLine.BackColor=Mix-Club191 $script:theme19.History $script:theme19.Canvas 0.18
+        $valueTitle110.BackColor=$warLine.BackColor
+        $plates110[0].BackColor=$seasonHighlight.BackColor
+        $plates110[1].BackColor=$script:theme19.Canvas
+        $plates110[2].BackColor=$warLine.BackColor
+        foreach ($surface202 in $plates110) { $surface202.ForeColor=$script:theme19.Text }
+        $inset202=[int][Math]::Max(4.0,0.45*$fontPixels)
+        $bioArea.BackColor=$script:theme19.Canvas
+        $physicalRow.BackColor=$script:theme19.Canvas
+        $datesRow.BackColor=$script:theme19.Canvas
+        $collegeRow.BackColor=$script:theme19.Canvas
+        foreach ($award110 in $awardControls.Values) {
+            $award110.Panel.BackColor=$script:theme19.Canvas
+            $award110.Panel.ForeColor=$script:theme19.Text
+            $award110.Icon.BackColor=$script:theme19.Canvas
+            $award110.Caption.BackColor=$script:theme19.Canvas
+            $award110.Caption.ForeColor=$script:theme19.Text
+        }
+        if ($warLine.Visible) {
+            # Use the existing formatted values, including partial coverage and tied peaks.
+            $body110=([string]$warLine.Tag) -replace '^(Career through \d{4}|Full career)\s+',''
+            $warLine.Text=$body110 -replace '\s+·\s+',([Environment]::NewLine)
+            $warLine.Font=$valueFont110
+        }
+        $leftWidth=if ($triptych) { [int](0.32*($width-2*$gap)) } elseif ($wide) { [int](0.42*($width-$gap)) } else { $width }
+        $rightWidth=if ($triptych) { [int](0.25*($width-2*$gap)) } else { $leftWidth }
+        $leftBottom=0
+        $bottom110=0
+        $blocks110=if ($triptych) { 'stats','profile','value','awards' } else { 'stats','value','profile','awards' }
+        foreach ($block in $blocks110) {
+            $x=0
+            $span=$width
+            $plateIndex110=-1
+            $top=$bottom110
+            if ($block -eq 'stats') {
+                if (!$highlightCaption.Visible) { continue }
+                $plateIndex110=0
+                $span=$leftWidth
+                $parts=@($highlightCaption,$leagueSummary,$seasonHighlight)
+            } elseif ($block -eq 'value') {
+                if (!$warLine.Visible) { continue }
+                $plateIndex110=2
+                $span=$rightWidth
+                if ($triptych) { $x=$width-$span; $top=0 }
+                $parts=@($valueTitle110,$warLine)
+            } elseif ($block -eq 'profile') {
+                $plateIndex110=1
+                if ($wide -and $leftBottom -gt 0) { $top=0; $x=$leftWidth+$gap }
+                $span=$width-$x
+                if ($triptych) { $span-=$rightWidth+$gap }
+                $parts=@($profileTitle110,$physicalRow,$datesRow,$facts,$summary,$storyLine,$collegeRow)
+            } else {
+                if ($triptych) {
+                    foreach ($plate110 in $plates110) { $plate110.Height=$bottom110-2*$gap }
+                    $visible217=@($metricPools13['career'] | Where-Object { $_.Visible })
+                    if ($visible217.Count) {
+                        $end217=($visible217 | Measure-Object -Property Bottom -Maximum).Maximum
+                        $shift217=[int][Math]::Floor([Math]::Max(0.0,($plates110[2].Bottom-$gap-$end217)/2.0))
+                        foreach ($v217 in $visible217) { $v217.Top+=$shift217 }
+                    }
+                }
+                $parts=@()
+            }
+            if ($plateIndex110 -ge 0) {
+                $top+=$gap
+                $start110=$top
+                $outerX202=$x
+                $outerWidth202=$span
+                $x+=$inset202
+                $span-=2*$inset202
+                $top+=$gap
+            }
+            foreach ($label in $parts) {
+                if (!$label.Visible) { continue }
+                if ($label -eq $leagueSummary -or $label -eq $warLine) {
+                    $used13=Place-CardMetrics13 $label $x $top $span
+                    if ($used13 -gt 0) { $top+=$used13; continue }
+                }
+                $label.Width=$span
+                if ($label -eq $collegeRow) {
+                    $available=$span-$collegeRow.Padding.Horizontal-$collegeCaption.PreferredWidth-8
+                    $collegeDescription.MaximumSize=[Drawing.Size]::new([Math]::Max(40,$available),0)
+                }
+                if ($label -eq $physicalRow -or $label -eq $datesRow) {
+                    foreach ($pair in $label.Controls) {
+                        $capWidth=$pair.Controls[0].PreferredWidth
+                        $pair.Controls[1].MaximumSize=[Drawing.Size]::new([Math]::Max(40,($span-$capWidth-48)),0)
+                    }
+                }
+                $height=$label.GetPreferredSize([Drawing.Size]::new($span,0)).Height
+                $label.SetBounds($x,$top,$span,$height)
+                $top+=$height
+            }
+            if ($plateIndex110 -ge 0) {
+                $top+=$gap
+                $plate110=$plates110[$plateIndex110]
+                $plate110.SetBounds($outerX202,$start110,$outerWidth202,($top-$start110))
+                $plate110.Visible=$true
+                $top+=$gap
+                if ($block -ne 'profile') { $leftBottom=$top }
+            }
+            $bottom110=[Math]::Max([int]$top,[int]$bottom110)
+        }
+        $bioArea.Height=$bottom110
+
+        }
+    # Measure the existing controls, independent of their previous row widths.
+    $bandWidth207=[Math]::Max(1,($headerText.ClientSize.Width-$headerText.Padding.Horizontal))
+    $historyBand207.BackColor=$script:theme19.Canvas
+    $honorH207=0
+    $uniformH207=0
+    $honorNeed207=0
+    $joint207=$false
+    $uniformW207=$bandWidth207
+    $gap207=[int][Math]::Max(4.0,$fontPixels*0.4)
+    if ($honors.Visible) {
+        $honors.Padding=[Windows.Forms.Padding]::new(6,4,6,4)
+        $seasonHonor.MaximumSize=[Drawing.Size]::new([Math]::Max(100,($bandWidth207-$honors.Padding.Horizontal-24)),0)
+        $more14.FlatAppearance.BorderColor=$script:theme19.Border
+        $more14.BackColor=Mix-Club191 $script:theme19.Canvas $script:theme19.Text 0.06
+        $more14.FlatAppearance.MouseOverBackColor=Mix-Club191 $script:theme19.Canvas $script:theme19.Text 0.14
+        $more14.ForeColor=$script:theme19.Text
+        $honorNeed207=$honors.Padding.Horizontal+8
+        foreach ($part207 in $honors.Controls) {
+            if (!$part207.Visible) { continue }
+            $honorNeed207+=$part207.GetPreferredSize([Drawing.Size]::Empty).Width+$part207.Margin.Horizontal
+        }
+        $honorH207=$honors.GetPreferredSize([Drawing.Size]::new($bandWidth207,0)).Height+4
+    }
+    if ($numberHistory.Visible) {
+        $last207=$numberHistory.Controls.Count-1
+        if ($last207 -ge 2 -and $numberHistory.Controls[$last207] -is [Windows.Forms.Label]) {
+            $end207=$numberHistory.Controls[$last207]
+            $title207=$numberHistory.Controls[0]
+            $same207=$honors.Visible -and $awardPeriod.Visible -and ($awardPeriod.Text -eq $end207.Text)
+            $periodW207=$end207.Width+20
+            $full207=$numberHistory.Padding.Horizontal+$title207.Width+$title207.Margin.Horizontal+6
+            $small207=$full207
+            foreach ($tile207 in $numberHistory.Controls) {
+                if ($tile207 -is [CareerNumberBadge]) {
+                    $full207+=$tile207.TileWidth203($true)+$tile207.Margin.Horizontal
+                    $small207+=$tile207.TileWidth203($false)+$tile207.Margin.Horizontal
+                }
+            }
+            $space207=$bandWidth207-$honorNeed207-$gap207
+            if (!$same207) { $space207-=$periodW207 }
+            $joint207=$honors.Visible -and !$script:expanded14 -and ($space207 -ge $small207)
+            $end207.Visible=!($joint207 -and $same207)
+            if ($joint207) { $uniformW207=$bandWidth207-$honorNeed207-$gap207 }
+            $room207=$uniformW207
+            if ($end207.Visible) { $room207-=$periodW207 }
+            $wide207=($full207 -le $room207)
+            foreach ($tile207 in $numberHistory.Controls) {
+                if ($tile207 -is [CareerNumberBadge]) { $tile207.Width=$tile207.TileWidth203($wide207) }
+            }
+            $used207=if ($wide207) { $full207 } else { $small207 }
+            $end207.Margin=[Windows.Forms.Padding]::new([Math]::Max(8,($room207-$used207+8)),2,10,2)
+        }
+        $uniformH207=$numberHistory.GetPreferredSize([Drawing.Size]::new($uniformW207,0)).Height+3
+    }
+    if ($joint207) {
+        $row207=[Math]::Max([int]$honorH207,[int]$uniformH207)
+        $pad207=4+[int][Math]::Floor(($row207-$honorH207)/2)
+        $honors.Padding=[Windows.Forms.Padding]::new(6,$pad207,6,4)
+        $honors.SetBounds(0,0,$honorNeed207,$row207)
+        $numberHistory.SetBounds(($honorNeed207+$gap207),0,$uniformW207,$row207)
+        $historyBand207.Height=$row207
+    } else {
+        $honors.SetBounds(0,0,$bandWidth207,$honorH207)
+        $numberHistory.SetBounds(0,$honorH207,$bandWidth207,$uniformH207)
+        $historyBand207.Height=$honorH207+$uniformH207
+    }
+    $textHeight=$historyBand207.Height+$bioArea.Height+$banner199.Height+$headerText.Padding.Vertical
+    # Artwork already uses aspect-fit within the docked header's client area.
+    $header.Height=$textHeight
+    } finally { $script:inHeaderLayout=$false }
+}
+# Measure after WinForms finishes docking images at the new width.
+$headerText.Add_SizeChanged({
+    $widthNow=$headerText.ClientSize.Width
+    if ($widthNow -eq $script:lastHeaderWidth) { return }
+    $script:lastHeaderWidth=$widthNow
+    if ($script:headerMeasurePending -or !$form.IsHandleCreated) { return }
+    $script:headerMeasurePending=$true
+    [void]$form.BeginInvoke([Action]{
+        $script:headerMeasurePending=$false
+        if (!$form.IsDisposed -and $bio.Visible) {
+            Resize-CardHeader
+            $header.PerformLayout()
+        }
+    })
+})
+
+$uniform = New-Object CareerCardArtwork
+$uniform.Dock='Right'
+$uniform.SizeMode='Zoom'
+$uniform.Width=$logo.Width
+$uniform.Padding=[Windows.Forms.Padding]::new(6)
+$uniform.BackColor=$script:theme19.Canvas
+$uniform.AccessibleName='Home uniform'
+$uniform.Visible=$false
+$header.Controls.Add($uniform)
+$uniform.SendToBack()
+
+function Find-HomeUniform($base,$save,$assetSave,$year,$aliases,$playerName) {
+    $names=@($aliases | Where-Object { $_ } | ForEach-Object { ($_ -replace '[^\p{L}\p{Nd}]','').ToLowerInvariant() } | Select-Object -Unique)
+    $who=($playerName -replace '[^\p{L}\p{Nd}]','').ToLowerInvariant()
+    $hits=@{}
+    foreach ($dir in 'Uniforms','TeamUniforms','Team Uniforms','Jerseys','PlayerUniforms') {
+        $root=Join-Path $base $dir
+        foreach ($scopeName in (@($save,$assetSave,"MLB-$year","$year",'') | Select-Object -Unique)) {
+            $parent=if ($scopeName) { Join-Path $root $scopeName } else { $root }
+            foreach ($sub in 'Home','') {
+                $path=if ($sub) { Join-Path $parent $sub } else { $parent }
+                if (![IO.Directory]::Exists($path)) { continue }
+                foreach ($file in [IO.Directory]::EnumerateFiles($path)) {
+                    if ([IO.Path]::GetExtension($file) -notmatch '^\.(png|jpe?g|bmp|gif)$') { continue }
+                    $stem=[IO.Path]::GetFileNameWithoutExtension($file).ToLowerInvariant()
+                    if ($stem -match 'away|road|alternate|throwback') { continue }
+                    $years=@([regex]::Matches($stem,'(?<!\d)(?:18|19|20)\d{2}(?!\d)') | ForEach-Object { [int]$_.Value })
+                    if ($years.Count -gt 2 -or ($years.Count -and ($year -lt $years[0] -or $year -gt $years[-1]))) { continue }
+                    $key=($stem -replace '(?:18|19|20)\d{2}|uniform|jersey|home|[^\p{L}\p{Nd}]','')
+                    $personal=$false
+                    if ($names -notcontains $key) {
+                        if (!$who -or !(($names | Where-Object { $key -in @("$who$_","$_$who") }) -or ($key -eq $who -and $scopeName -eq $save))) { continue }
+                        $personal=$true
+                    }
+                    $score=20*[int]$personal+8*[int]($scopeName -eq $save)+4*[int]($years.Count -gt 0)+2*[int]($sub -eq 'Home' -or $stem -match 'home')+[int][bool]$scopeName
+                    if (!$hits.ContainsKey($file) -or $score -gt $hits[$file]) { $hits[$file]=$score }
+                }
+            }
+        }
+    }
+    $ranked=@($hits.GetEnumerator() | Sort-Object Value -Descending)
+    if ($ranked.Count -eq 1 -or ($ranked.Count -gt 1 -and $ranked[0].Value -gt $ranked[1].Value)) { return $ranked[0].Key }
+}
+function Clear-Brand {
+    $script:era192=$null
+    $script:rawPrimary192=$null
+    $script:rawAccent192=$null
+    $oldUniform=$uniform.Image
+    $uniform.Image=$null
+    $uniform.Visible=$false
+    if ($oldUniform) { $oldUniform.Dispose() }
+    $live.Tag = [Drawing.Color]::FromArgb(75,100,88)
+    $img = $logo.Image
+    $logo.Image = $null
+    $logo.Visible = $false
+    if ($img) { $img.Dispose() }
+    $status.BackColor = [Drawing.Color]::FromArgb(14,42,77)
+    $status.ForeColor = [Drawing.Color]::White
+    $headerText.BackColor = $script:theme19.Canvas
+    $headerText.Padding = [Windows.Forms.Padding]::Empty
+}
+function Get-TeamCode($code) {
+    $aliases = @{ NYY='NYA'; NYM='NYN'; LAD='LAN'; LAA='LAA'; SFG='SFN'; SF='SFN'; SD='SDN'; SDP='SDN'; CHC='CHN'; CHW='CHA'; CWS='CHA'; STL='SLN'; KC='KCA'; KCR='KCA'; TB='TBA'; TBR='TBA'; WSH='WAS'; WSN='WAS' }
+    if ($aliases.ContainsKey($code)) { return $aliases[$code] }
+    return $code.ToUpperInvariant()
+}
+function Find-TeamOffset($data,$year,$codes,$recordIds,$requireClub) {
+    if (!$data -or $data.Length % 1000) { return -1 }
+    $hits = @(for ($at=0; $at -lt $data.Length; $at+=1000) {
+        if ([BitConverter]::ToUInt16($data,$at+50) -ne $year) { continue }
+        $code = [Text.Encoding]::ASCII.GetString($data,$at+64,3).Trim([char]0,[char]32)
+        if (!$code) { continue }
+        if ($requireClub -and (Get-TeamCode $code) -notin $codes) { continue }
+        if ($recordIds) {
+            for ($slot=0; $slot -lt 50; $slot++) {
+                $num = [string][BitConverter]::ToUInt16($data,$at+101+2*$slot)
+                if ($recordIds.ContainsKey($num)) { $at; break }
+            }
+        } elseif ((Get-TeamCode $code) -in $codes) { $at }
+    })
+    if ($hits.Count -eq 1) { return $hits[0] }
+    return -1
+}
+function Set-TeamBrand($folder,$year,$codes,$records,$requireClub,$playerName) {
+    Clear-Brand
+    try {
+        $saveDir = [IO.DirectoryInfo]::new($folder)
+        $seasons = $saveDir.Parent.FullName
+        $base = $saveDir.Parent.Parent.FullName
+        $active = [IO.File]::ReadAllBytes((Join-Path $folder 'Teamdata'))
+        $at = Find-TeamOffset $active $year $codes $records $requireClub
+        if ($at -lt 0 -and $requireClub) { $at = Find-TeamOffset $active $year $codes $null }
+        $data = $active
+        $assetSave = $saveDir.Name
+        if ($at -lt 0 -and $codes.Count -eq 1) {
+            foreach ($sub in @("MLB-$year","BB$year","$year","BB$year.zip")) {
+                $src = Join-Path $seasons $sub
+                if ([IO.Directory]::Exists($src)) {
+                    $file = Join-Path $src 'Teamdata'
+                    if (![IO.File]::Exists($file)) { continue }
+                    $data = [IO.File]::ReadAllBytes($file)
+                } elseif ([IO.File]::Exists($src) -and $sub.EndsWith('.zip')) {
+                    $zip = [IO.Compression.ZipFile]::OpenRead($src)
+                    try {
+                        $entry = $zip.Entries | Where-Object { $_.Name -ieq 'Teamdata' } | Select-Object -First 1
+                        if (!$entry) { continue }
+                        $ms = New-Object IO.MemoryStream
+                        $stream = $entry.Open()
+                        try { $stream.CopyTo($ms); $data = $ms.ToArray() } finally { $stream.Dispose(); $ms.Dispose() }
+                    } finally { $zip.Dispose() }
+                } else { continue }
+                $at = Find-TeamOffset $data $year $codes $null
+                if ($at -ge 0) { $assetSave = [IO.Path]::GetFileNameWithoutExtension($sub); break }
+            }
+        }
+        if ($at -lt 0) { return }
+        $fill = [Drawing.Color]::FromArgb($data[$at+60],$data[$at+61],$data[$at+62])
+        $accent = [Drawing.Color]::FromArgb($data[$at+56],$data[$at+57],$data[$at+58])
+        $status.BackColor = $fill
+        $lum = 0.0
+        $weights = @(0.2126,0.7152,0.0722)
+        $channels = @($fill.R,$fill.G,$fill.B)
+        for ($i=0;$i -lt 3;$i++) {
+            $v = $channels[$i]/255.0
+            if ($v -le 0.04045) { $v /= 12.92 } else { $v = [Math]::Pow(($v+0.055)/1.055,2.4) }
+            $lum += $weights[$i]*$v
+        }
+        $status.ForeColor = if ($lum -gt 0.179) { [Drawing.Color]::Black } else { [Drawing.Color]::White }
+        $headerText.BackColor = $script:theme19.Canvas
+        $live.Tag = $accent
+        $headerText.Padding = [Windows.Forms.Padding]::new(4,0,0,3)
+        $name = [Text.Encoding]::Default.GetString($data,$at+67,20).Trim([char]0,[char]32)
+        $city=[Text.Encoding]::Default.GetString($data,$at,15).Trim([char]0,[char]32)
+        $club=[Text.Encoding]::Default.GetString($data,$at+15,15).Trim([char]0,[char]32)
+        $code=[Text.Encoding]::Default.GetString($data,$at+64,3).Trim([char]0,[char]32)
+        $script:rawPrimary192=$fill
+        $script:rawAccent192=$accent
+        $script:era192=Find-ClubEra192 $code $year $city
+        $aliases=@($code,(Get-TeamCode $code),"$city $club")
+        if ($club -and $club -ne $city) { $aliases+=$club }
+        try {
+            $kit=$null
+            if ([object]::ReferenceEquals($data,$active)) {
+                $manager=Join-Path $folder 'BBManager'
+                if ([IO.File]::Exists($manager)) {
+                    $inputFile=[IO.File]::Open($manager,'Open','Read','ReadWrite')
+                    try {
+                        $offset=[long]($at/1000)*20000+19779
+                        if ($inputFile.Length -ge $offset+30) {
+                            $inputFile.Position=$offset
+                            $field=New-Object byte[] 30
+                            if ($inputFile.Read($field,0,30) -eq 30) {
+                                $assigned=[Text.Encoding]::Default.GetString($field).Trim([char]0,[char]32)
+                                if ($assigned -match '^[^\\/:*?"<>|\x00-\x1f]+\.(png|jpe?g|gif|bmp)$') {
+                                    $root=Join-Path $base 'Uniforms'
+                                    foreach ($directory in @((Join-Path $root $saveDir.Name),$root)) {
+                                        $candidate=Join-Path $directory $assigned
+                                        if ([IO.File]::Exists($candidate)) { $kit=$candidate; break }
+                                    }
+                                }
+                            }
+                        }
+                    } finally { $inputFile.Dispose() }
+                }
+            }
+            if (!$kit) { $kit=Find-HomeUniform $base $saveDir.Name $assetSave $year $aliases $playerName }
+            if ($kit) {
+                $srcImage=[Drawing.Image]::FromFile($kit)
+                try { $uniform.Image=[Drawing.Bitmap]::new($srcImage) } finally { $srcImage.Dispose() }
+                $uniform.Visible=$showUniform.Checked
+            }
+        } catch { $uniform.Visible=$false }
+        if ($name -notmatch '^.+\.(jpg|jpeg|png|gif|bmp)$' -or [IO.Path]::GetFileName($name) -ne $name) { return }
+        foreach ($dir in @('TeamLogos','Logos','Team Logos')) {
+            $root = Join-Path $base $dir
+            foreach ($parent in @((Join-Path $root $assetSave),$root)) {
+                $path = Join-Path $parent $name
+                if (![IO.File]::Exists($path)) { continue }
+                try {
+                    $img = [Drawing.Image]::FromFile($path)
+                    try { $logo.Image = [Drawing.Bitmap]::new($img) } finally { $img.Dispose() }
+                    $logo.Visible = $true
+                    return
+                } catch { continue }
+            }
+        }
+    } catch { return }
+}
+# Cross-era roster assignment affects the logo only. Keep any existing
+# historical image until the assigned asset has decoded successfully.
+function Set-CrossEraLogo194($save194,$year194,$records194) {
+    try {
+        if (!$records194 -or $records194.Count -ne 1) { return }
+        $id194=[int](@($records194.Keys)[0])
+        if ($id194 -le 0) { return }
+        $dir194=[IO.DirectoryInfo]::new($save194)
+        $bytes194=[IO.File]::ReadAllBytes((Join-Path $save194 'Teamdata'))
+        if (!$bytes194.Length -or ($bytes194.Length % 1000)) { return }
+        $match194=-1
+        for ($i194=0;$i194 -lt $bytes194.Length;$i194+=1000) {
+            $abbr194=[Text.Encoding]::ASCII.GetString($bytes194,$i194+64,3).Trim([char]0,[char]32)
+            if (!$abbr194) { continue }
+            for ($j194=0;$j194 -lt 50;$j194++) {
+                if ([BitConverter]::ToUInt16($bytes194,$i194+101+2*$j194) -ne $id194) { continue }
+                if ($match194 -ge 0) { return }
+                $match194=$i194
+                break
+            }
+        }
+        if ($match194 -lt 0 -or [BitConverter]::ToUInt16($bytes194,$match194+50) -eq $year194) { return }
+        $file194=[Text.Encoding]::Default.GetString($bytes194,$match194+67,20).Split([char]0)[0].Trim()
+        if ($file194 -notmatch '^[^\\/:*?"<>|\x00-\x1f]+\.(png|jpe?g|gif|bmp)$') { return }
+        foreach ($local194 in @($true,$false)) {
+            foreach ($folder194 in 'TeamLogos','Logos','Team Logos') {
+                $root194=Join-Path $dir194.Parent.Parent.FullName $folder194
+                if ($local194) { $root194=Join-Path $root194 $dir194.Name }
+                $path194=Join-Path $root194 $file194
+                if (![IO.File]::Exists($path194)) { continue }
+                try {
+                    $src194=[Drawing.Image]::FromFile($path194)
+                    try { $copy194=[Drawing.Bitmap]::new($src194) } finally { $src194.Dispose() }
+                } catch { continue }
+                $old194=$logo.Image
+                $logo.Image=$copy194
+                $logo.Visible=$true
+                if ($old194) { $old194.Dispose() }
+                return
+            }
+        }
+    } catch { return }
+}
+function Clear-Portrait {
+    $previous = $portrait.Image
+    $portrait.Image = $null
+    $portrait.Visible = $false
+    if ($previous) { $previous.Dispose() }
+}
+
+$photoIndexes = @{}
+function Get-PhotoIndex($directory) {
+    $stamp = [IO.Directory]::GetLastWriteTimeUtc($directory)
+    $cached = $photoIndexes[$directory]
+    if ($cached -and $cached.Stamp -eq $stamp) { return $cached.Files }
+    $files = @{}
+    foreach ($path in [IO.Directory]::EnumerateFiles($directory)) {
+        if ([IO.Path]::GetExtension($path) -notin '.jpg','.jpeg','.png','.bmp') { continue }
+        $key = Convert-NameKey ([IO.Path]::GetFileNameWithoutExtension($path))
+        if ($files.ContainsKey($key)) { $files[$key] = $null } else { $files[$key] = $path }
+    }
+    $photoIndexes[$directory] = @{ Stamp = $stamp; Files = $files }
+    return $files
+}
+
+function Show-PhotoFile($path) {
+    try {
+        $sourceImage = [Drawing.Image]::FromFile($path)
+        try { $portrait.Image = [Drawing.Bitmap]::new($sourceImage) }
+        finally { $sourceImage.Dispose() }
+        $portrait.Visible = $true
+        return $true
+    } catch { return $false }
+}
+function Set-PlayerPortrait($folder,$year,$player,$id,$multipleYears,$multiplePeople,$recordMap) {
+    Clear-Portrait
+    $root = 'C:\dksports-data\baseball\PlayerPhotos'
+    $save = [IO.Path]::GetFileName($folder.TrimEnd([char]92,[char]47))
+    $recordFiles = @($recordMap.Values |
+        Where-Object { $_ -match '^[^\\/:*?"<>|]+\.(jpg|jpeg|bmp|png|gif)$' } | Sort-Object -Unique)
+    if ($recordFiles.Count -eq 1 -and (!$multiplePeople -or $recordMap.Count -eq 1)) {
+        $fileName = $recordFiles[0]
+        foreach ($parent in @((Join-Path $root $save),$root)) {
+            $assignedPath = Join-Path $parent $fileName
+            if ([IO.File]::Exists($assignedPath) -and (Show-PhotoFile $assignedPath)) { return }
+        }
+    }
+    $directories = @()
+    if (!$multipleYears) { $directories += $save }
+    $directories += @("MLB-$year","BB$year","$year")
+    $keys = @((Convert-NameKey $id))
+    if (!$multiplePeople) { $keys += Convert-NameKey $player }
+    foreach ($subdir in ($directories | Select-Object -Unique)) {
+        $directory = Join-Path $root $subdir
+        if (![IO.Directory]::Exists($directory)) { continue }
+        try { $files = Get-PhotoIndex $directory } catch { continue }
+        foreach ($key in $keys) {
+            $path = $files[$key]
+            if (!$path) { continue }
+            if (Show-PhotoFile $path) { return }
+        }
+    }
+}
+function Show-HeadingWait($token,$player) {
+    if ($script:verifiedWindow -eq $token -and $script:lastKey) { return }
+    if ($script:waitingWindow -ne $token) {
+        Clear-Card "Loading $player…"
+        $script:waitingWindow=$token
+        $script:waitStart=[DateTime]::UtcNow
+    } elseif (([DateTime]::UtcNow-$script:waitStart).TotalSeconds -ge 4) {
+        $status.Text="Move this window to reveal the team name on the APC card."
+    }
+}
+function Clear-Card($message) {
+    $script:nickPlayerId=''
+    $nickChip.Text=''
+    $nickChip.Visible=$false
+    $seasonTips.SetToolTip($nickChip,'')
+    $seasonTips.SetToolTip($status,'')
+    $grid.PinTotal($null)
+    $script:gridReady=$false
+    $layoutButton.Visible=$false
+    $txPanel.Visible=$false
+    $grid.Visible=$true
+    if ($null -ne $script:heatLegend198) { $heatLegend198.Visible=$false }
+    $script:statView=$null
+    foreach ($pool13 in $metricPools13.Values) { foreach ($item13 in $pool13) { $item13.Visible=$false } }
+    $leagueSummary.Visible=$false
+    $warLine.Visible=$false
+    $seasonHighlight.Visible=$false
+    $script:seasonIconCount=0
+    $seasonAwards.Visible=$false
+    $script:verifiedWindow=''
+    $script:waitingWindow=''
+    $grid.ColumnHeadersVisible=$false
+    $script:verifiedReplay = $null
+    $script:jerseyKey = $null
+    if ($grid.Rows.Count) { $grid.Rows.Clear() }
+    $script:lastKey = ''
+    Clear-Portrait
+    Clear-Brand
+    if ($script:identity) { Sync-Club191 }
+    $script:boardAvailable15=$false
+    $live.Visible = $false
+    $replay.Visible = $false
+    $replayOnly.Visible=$false
+    $showStory.Visible=$false
+    foreach ($part in @($physicalRow,$datesRow,$highlightCaption,$seasonHonor)) { $part.Visible=$false }
+    $storyLine.Visible = $false
+    $collegeRow.Visible = $false
+    $positionBadge.Visible = $false
+    $facts.Visible = $false
+    $numberLabel.Visible = $false
+    foreach ($plate110 in $plates110) { $plate110.Visible=$false }
+    $profileTitle110.Visible=$false
+    $valueTitle110.Visible=$false
+    $bioArea.Height=0
+    $banner199.Height=$nameBand.Height+$banner199.Padding.Vertical
+    $header.Height = $banner199.Height
+    $script:identity = ''
+    $byTeam.Visible=$false
+    $switchPost.Visible=$false
+    foreach ($button in $buttons.Values) { $button.Visible = $false }
+    $scope.Visible = $false
+    $bio.Text = ''
+    $identityBar.Visible = $false
+    $summary.Visible = $false
+    $numberHistory.Visible=$false
+    $numberHistory.Tag=$null
+    $historyBand207.Height=0
+    $toggle209.Enabled=$false
+    $more14.Visible=$false
+    $seasonHonor.Tag=$null
+    $honors.Visible = $false
+    $details.Visible = $false
+    $web.Visible = $false
+    $status.Font=$statFont
+    $seasonTips.SetToolTip($status,'')
+    $status.Text = $message
+}
+function Convert-NameKey([string]$name) {
+    $name.Normalize([Text.NormalizationForm]::FormD).ToLowerInvariant() -replace '[^\p{L}\p{Nd}]',''
+}
+function Get-PlayerYears($folder,$key) {
+    $file = Get-Item -LiteralPath (Join-Path $folder 'BBPLAYER') -ErrorAction Stop
+    $stamp = "$($file.FullName)|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)"
+    if ($script:recordStamp -ne $stamp) {
+        $bytes = [IO.File]::ReadAllBytes($file.FullName)
+        if ($bytes.Length % 1200) { throw 'Unrecognized BBPLAYER record length' }
+        $names = @{}
+        for ($i = 0; $i -lt $bytes.Length; $i += 1200) {
+            $last = [Text.Encoding]::Default.GetString($bytes,$i,15).Trim([char]0,[char]32)
+            $first = [Text.Encoding]::Default.GetString($bytes,$i+15,15).Trim([char]0,[char]32)
+            $y = [BitConverter]::ToUInt16($bytes,$i+49)
+            if (!$last -or $y -lt 1800 -or $y -gt 2199) { continue }
+            $k = Convert-NameKey "$first $last"
+            if (!$names.ContainsKey($k)) { $names[$k] = @{} }
+            $yearKey = [string]$y
+            if (!$names[$k].ContainsKey($yearKey)) { $names[$k][$yearKey] = @{} }
+            $recordNumber = [int]($i / 1200) + 1
+            $photoFile = [Text.Encoding]::Default.GetString($bytes,$i+1091,30).Split([char]0)[0].Trim()
+            $names[$k][$yearKey][[string]$recordNumber] = $photoFile
+        }
+        $script:replayBytes = $bytes
+        $script:recordYears = $names
+        $script:recordStamp = $stamp
+    }
+    if ($script:recordYears.ContainsKey($key)) { $script:recordYears[$key].Keys }
+}
+. (Join-Path $PSScriptRoot 'CardHeading.ps1')
+function Get-ReplayRecord($folder,$numbers,$roster) {
+    if ($numbers.Count -eq 1) { return [int]$numbers[0] }
+    $teams = [IO.File]::ReadAllBytes((Join-Path $folder 'Teamdata'))
+    $found = @{}
+    for ($t=0; $t+1000 -le $teams.Length; $t+=1000) {
+        $city = [Text.Encoding]::Default.GetString($teams,$t,15).Trim([char]0,[char]32)
+        $nickname = [Text.Encoding]::Default.GetString($teams,$t+15,15).Trim([char]0,[char]32)
+        $cityLabel = $roster -replace '\s*\([AN]\)$',''
+        if ($roster -and $city -ne $cityLabel -and $roster -ne "$city $nickname" -and $roster -ne $nickname) { continue }
+        for ($slot=0; $slot -lt 50; $slot++) {
+            $n = [BitConverter]::ToUInt16($teams,$t+101+2*$slot)
+            if ([string]$n -in $numbers) { $found[[string]$n]=$true }
+        }
+    }
+    if ($found.Count -eq 1) { return [int]@($found.Keys)[0] }
+}
+function Find-ReplayLines($number,$candidates) {
+            $start = ($number-1)*1200
+            foreach ($line in $candidates) {
+                if ($script:mode -eq 'batting') {
+                    if ($line[5] -eq [BitConverter]::ToUInt16($script:replayBytes,$start+932) -and $line[7] -eq [BitConverter]::ToUInt16($script:replayBytes,$start+937)) { ,$line }
+                } elseif ($line[4] -eq $script:replayBytes[$start+524] -and $line[5] -eq $script:replayBytes[$start+525] -and $line[8] -eq $script:replayBytes[$start+516]) { ,$line }
+            }
+}
+function Get-FieldingRows($club,$number,$outsFile) {
+    $outs = $null
+    if ($outsFile) {
+        $stream = [IO.File]::Open($outsFile.FullName,'Open','Read','ReadWrite')
+        try {
+            $stream.Position = ([long]$number-1)*5000+4317
+            $block = New-Object byte[] 18
+            if ($stream.Read($block,0,18) -eq 18) { $outs = $block }
+        } finally { $stream.Dispose() }
+    }
+    $positions = 'P','C','1B','2B','3B','SS','LF','CF','RF'
+    $bytes = $script:replayBytes
+    for ($p=0; $p -lt 9; $p++) {
+        $at = ($number-1)*1200+726+$p*10
+        $games = [int]$bytes[$at]
+        if (!$games) { continue }
+        $po = [BitConverter]::ToUInt16($bytes,$at+1)
+        $assists = [BitConverter]::ToUInt16($bytes,$at+3)
+        $errors = [int]$bytes[$at+5]
+        $chances = $po+$assists+$errors
+        $r = @{Season='Replay';Team=$club;Pos=$positions[$p];G=$games;GS=[int]$bytes[$at+9];PO=$po;A=$assists;E=$errors;DP=[int]$bytes[$at+6];Ch=$chances}
+        if ($p -eq 1) {
+            $base=($number-1)*1200
+            # Adjacent PB counters: 1028 is historical, 1029 is replay.
+            $r.PB=[int]$bytes[$base+1029]
+            $r.SB=[int]$bytes[$base+1017]
+            $r.CS=[BitConverter]::ToUInt16($bytes,$base+1012)
+            $attempts=$r.SB+$r.CS
+            if ($attempts) { $r['CS%']=(100.0*$r.CS/$attempts).ToString('0.0',[cultureinfo]::InvariantCulture) }
+        }
+        if ($chances) { $r['Fld%'] = (($po+$assists)/[double]$chances).ToString('.000',[cultureinfo]::InvariantCulture) }
+        $r['RF/G'] = (($po+$assists)/[double]$games).ToString('0.00',[cultureinfo]::InvariantCulture)
+        if ($null -ne $outs) {
+            $n = [BitConverter]::ToUInt16($outs,2*$p)
+            $r.Inn = '{0}.{1}' -f [Math]::Floor($n/3),($n%3)
+            if ($n) { $r['RF/9'] = (27*($po+$assists)/[double]$n).ToString('0.00',[cultureinfo]::InvariantCulture) }
+        }
+        $r
+    }
+}
+function Get-DisplayRows($rows,[bool]$fielding) {
+    # Preserve the original split order within each season and subtotal level.
+    $buckets=@{}
+    $seasonOrder=[Collections.ArrayList]::new()
+    foreach ($line in $rows) {
+        $season=[string]$line[0]
+        if (!$buckets.ContainsKey($season)) {
+            $buckets[$season]=@{}
+            [void]$seasonOrder.Add($season)
+        }
+        $level=0
+        if ($line[2] -eq 'Total') { $level=2 }
+        if ($fielding -and $line[4] -eq 'OF') { $level++ }
+        if (!$buckets[$season].ContainsKey($level)) { $buckets[$season][$level]=[Collections.ArrayList]::new() }
+        [void]$buckets[$season][$level].Add($line)
+    }
+    foreach ($season in $seasonOrder) {
+        foreach ($level in 0..3) {
+            foreach ($line in $buckets[$season][$level]) { ,$line }
+        }
+    }
+}
+function Add-FieldingRow($values) {
+    $index = $grid.Rows.Add()
+    $r = $grid.Rows[$index]
+    foreach ($k in $values.Keys) { $r.Cells[$k].Value = $values[$k] }
+    $r.DefaultCellStyle.BackColor = $script:theme19.Replay
+}
+function Get-ReplayStats($bytes,$number,$mode) {
+    $i = ($number-1)*1200
+    function Word($offset) { [BitConverter]::ToUInt16($bytes,$i+$offset) }
+    function ByteAt($offset) { [int]$bytes[$i+$offset] }
+    function Rate($num,$den,$format) {
+        if ($den) { return ($num/[double]$den).ToString($format,[Globalization.CultureInfo]::InvariantCulture) }
+    }
+    if ($mode -eq 'batting') { $a=81; $b=132 } else { $a=363; $b=414 }
+    function SplitWord($j) { (Word ($a+$j)) + (Word ($b+$j)) }
+    function SplitByte($j) { (ByteAt ($a+$j)) + (ByteAt ($b+$j)) }
+    $s=@{HR=SplitByte 2; H=SplitWord 5; BB=SplitWord 7; SO=SplitWord 9}
+    if ($mode -eq 'batting') {
+        $s.G=Word 272; $s.AB=SplitWord 0; $s.R=ByteAt 274; $s.GIDP=ByteAt 280
+        $s.'2B'=SplitByte 4; $s.'3B'=SplitByte 3; $s.RBI=SplitWord 11
+        $s.SB=ByteAt 275; $s.CS=ByteAt 276; $s.IBB=SplitByte 13
+        $s.HBP=SplitByte 14; $s.SH=SplitByte 15; $s.SF=SplitByte 16
+        $s.TB=$s.H+$s.'2B'+2*$s.'3B'+3*$s.HR
+        $s.BA=Rate $s.H $s.AB '.000'
+        $den=$s.AB+$s.BB+$s.HBP+$s.SF
+        $s.OBP=Rate ($s.H+$s.BB+$s.HBP) $den '.000'
+        $s.SLG=Rate $s.TB $s.AB '.000'
+        if ($den -and $s.AB) { $s.OPS=Rate (($s.H+$s.BB+$s.HBP)/[double]$den+$s.TB/[double]$s.AB) 1 '.000' }
+    } else {
+        $s.G=ByteAt 542; $s.GS=ByteAt 543; $s.CG=ByteAt 545
+        $s.W=ByteAt 550; $s.L=ByteAt 551; $s.ER=Word 552; $s.R=Word 554
+        $outs=Word 561
+        $s.IP='{0}.{1}' -f [Math]::Floor($outs/3),($outs%3)
+        $s.ERA=Rate (27*$s.ER) $outs '0.00'
+        $s.WHIP=Rate (3*($s.BB+$s.H)) $outs '0.000'
+        $s.'W-L%'=Rate $s.W ($s.W+$s.L) '.000'
+        $s.SV=ByteAt 546
+        $s.Against=Rate $s.H (SplitWord 0) '.000'
+        $s.BF=Word 559
+        foreach ($p in @{H9='H';HR9='HR';BB9='BB';SO9='SO'}.GetEnumerator()) {
+            $s[$p.Key]=Rate (27*$s[$p.Value]) $outs '0.0'
+        }
+        $s.'SO/BB'=Rate $s.SO $s.BB '0.00'
+    }
+    return $s
+}
+
+$rankArchive = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'league-ranks.zip'))
+$rankCache = @{}
+function Set-LeagueRanks($gridRow,$line,$groups,$mode) {
+    $season = [string]$line[0]
+    $lg = [string]$line[3]
+    if ($line[2] -eq 'Total') {
+        $keys = @($groups.Keys | Where-Object { $_.StartsWith("$season|") })
+        if ($keys.Count -ne 1) { return }
+        $lg = $keys[0].Split('|')[1]
+    }
+    $stints = $groups["$season|$lg"]
+    if (!$stints) { return }
+    $key = "$mode/$season"
+    if (!$rankCache.ContainsKey($key)) {
+        $entry = $rankArchive.GetEntry($key)
+        if (!$entry) { return }
+        if ($rankCache.Count -ge 40) { $rankCache.Clear() }
+        $reader = [IO.StreamReader]::new($entry.Open())
+        try { $rankCache[$key] = $json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+    }
+    $tables = $rankCache[$key]
+    foreach ($column in $grid.Columns) {
+        $stat = $column.Name
+        $table = $tables["$lg|$stat"]
+        if (!$table) { continue }
+        $value = 0
+        foreach ($stint in $stints) {
+            $v = $stint[$column.Index]
+            if ($null -eq $v -or [string]$v -eq '') { $value = 0; break }
+            if ($stat -eq 'IP') {
+                $parts = ([string]$v).Split('.')
+                $value += 3*[int]$parts[0] + [int]$parts[1]
+            } else { $value += [int]$v }
+        }
+        $rank = $table[[string]$value]
+        if (!$rank) { continue }
+        $cell = $gridRow.Cells[$column.Index]
+        $tie = if ($rank[1] -gt 1) { " (tied with $([int]$rank[1]-1) other players)" }
+        $cell.ToolTipText = "$season $lg · $stat · Rank #$($rank[0])$tie"
+        if ($stints.Count -gt 1 -and $line[2] -ne 'Total') {
+            $cell.ToolTipText += ' · Rank uses all team stints in this league'
+        } elseif ($rank[0] -eq 1) { $cell.Style.Font = $script:statBoldFont }
+    }
+}
+function Convert-LiveBattingRow($text) {
+    $fields = 'G PA AB H 2B 3B HR R RBI BB IBB SO HBP SH SF SB CS SBpct GIDP BA OBP SLG OPS RC27'.Split()
+    $tokens = @($text -split '\|')
+    if ($tokens.Count -ne $fields.Count) { return }
+    $stats = @{}
+    for ($i=0; $i -lt $fields.Count; $i++) {
+        $token=$tokens[$i]
+        if ($i -lt 17 -or $i -eq 18) {
+            if ($token -notmatch '^\d{1,4}$') { return }
+            $stats[$fields[$i]]=[int]$token
+        } elseif ($i -in 19..22) {
+            if ($token -notmatch '^(?:[0-4])?\.\d{3}$') { return }
+            $stats[$fields[$i]]=$token
+        }
+    }
+    if ($stats.H -gt $stats.AB -or $stats.IBB -gt $stats.BB -or
+        $stats.'2B'+$stats.'3B'+$stats.HR -gt $stats.H) { return }
+    $stats.TB=$stats.H+$stats.'2B'+2*$stats.'3B'+3*$stats.HR
+    $den=$stats.AB+$stats.BB+$stats.HBP+$stats.SF
+    if ($stats.PA -lt $den+$stats.SH -or $stats.AB -eq 0 -or
+        [Math]::Abs([double]$stats.BA-$stats.H/[double]$stats.AB) -gt 0.00051 -or
+        [Math]::Abs([double]$stats.SLG-$stats.TB/[double]$stats.AB) -gt 0.00051 -or
+        [Math]::Abs([double]$stats.OBP-($stats.H+$stats.BB+$stats.HBP)/[double]$den) -gt 0.00051) { return }
+    return $stats
+}
+function Convert-LiveReplayRow($text,$mode) {
+    if ($mode -eq 'batting') { return Convert-LiveBattingRow $text }
+    $fields='W L ERA G GS CG SHO SV IP H R ER 2B 3B HR BB IBB SO HBP BK WP BF H9 HR9 BB9 SO9 WHIP Against'.Split()
+    $tokens=@($text -split '\|')
+    if ($tokens.Count -ne $fields.Count) { return }
+    $stats=@{}
+    for ($i=0; $i -lt $fields.Count; $i++) {
+        $field=$fields[$i]
+        $v=$tokens[$i]
+        if ($field -eq 'IP') {
+            if ($v -notmatch '^(\d{1,4})(?:\.([012]))?$') { return }
+            $outs=3*[int]$Matches[1]+[int]$Matches[2]
+            $stats.IP='{0}.{1}' -f [Math]::Floor($outs/3),($outs%3)
+        } elseif ($field -eq 'ERA' -or $i -ge 22) {
+            if ($v -in '','-','—') { $stats[$field]=$null; continue }
+            if ($v -notmatch '^\d*\.\d{1,3}$') { return }
+            $stats[$field]=$v
+        } else {
+            if ($v -notmatch '^\d{1,4}$') { return }
+            $stats[$field]=[int]$v
+        }
+    }
+    if ($stats.ER -gt $stats.R -or $stats.IBB -gt $stats.BB -or
+        $stats.GS -gt $stats.G -or $stats.CG -gt $stats.GS -or
+        $stats.SHO -gt $stats.CG -or $stats.H+$stats.BB+$stats.HBP -gt $stats.BF) { return }
+    if ($outs) {
+        if (!$stats.ERA -or !$stats.WHIP -or
+            [Math]::Abs([double]$stats.ERA-27*$stats.ER/$outs) -gt .0051 -or
+            [Math]::Abs([double]$stats.WHIP-3*($stats.H+$stats.BB)/$outs) -gt .00051) { return }
+    }
+    if ($stats.W+$stats.L) {
+        $stats.'W-L%'=($stats.W/[double]($stats.W+$stats.L)).ToString('.000',[Globalization.CultureInfo]::InvariantCulture)
+    }
+    if ($stats.BB) {
+        $stats.'SO/BB'=($stats.SO/[double]$stats.BB).ToString('0.00',[Globalization.CultureInfo]::InvariantCulture)
+    }
+    return $stats
+}
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class CardOverlap {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out Rect rect);
+    [DllImport("dwmapi.dll")] public static extern int DwmFlush();
+    [StructLayout(LayoutKind.Sequential)] struct Point { public int X,Y; }
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int L,T,R,B; }
+    public static bool Covers(IntPtr helper,IntPtr card) {
+        Rect r;
+        if (!GetWindowRect(card,out r)) return false;
+        foreach(int y in new int[]{5,27,30,33,36}) {
+            for(int x=12;x<=84;x+=8) {
+                var pt=new Point {X=r.L+(r.R-r.L)*x/100,Y=r.T+(r.B-r.T)*y/100};
+                if(GetAncestor(WindowFromPoint(pt),2)==helper) return true;
+            }
+        }
+        return false;
+    }
+}
+'@
+function Read-UncoveredIdentity {
+    if ($script:peekToken -eq $windowToken -or !$form.Visible -or $form.Opacity -eq 0 -or
+        ![CardOverlap]::Covers($form.Handle,[IntPtr]$cardWindow.Current.NativeWindowHandle)) { return }
+    $script:peekToken=$windowToken
+    $script:peekEvidence=@{}
+    $opacity=$form.Opacity
+    $savedStatus=$script:readStatus
+    try {
+        $form.Opacity=0
+        [void][CardOverlap]::DwmFlush()
+        $frames=@{}
+        foreach ($kind in 'heading','identityBat','identityPitch') {
+            try {
+                $frames[$kind]=Get-CardHeading $cardWindow $game[0].Id -ReplayGrid:($kind -ne 'heading') -mode $kind -CaptureOnly
+            } catch {}
+        }
+    } finally {
+        $form.Opacity=$opacity
+        $script:readStatus=$savedStatus
+    }
+    foreach ($kind in $frames.Keys) {
+        if (!$frames[$kind]) { continue }
+        try {
+            $value=Get-CardHeading $cardWindow $game[0].Id -ReplayGrid:($kind -ne 'heading') -mode $kind -Frame $frames[$kind]
+            if ($value) { $script:peekEvidence[$kind]=$value }
+        } catch {} finally { $script:readStatus=$savedStatus }
+    }
+}
+function Get-IdentityHeading {
+    try { $text=Get-CardHeading $cardWindow $game[0].Id } catch { $text='' }
+    if ($text -and (Convert-NameKey $text).Contains($nameKey) -and $text -match '[-–—]') { return $text }
+    Read-UncoveredIdentity
+    if ($script:peekEvidence['heading']) { return $script:peekEvidence['heading'] }
+    return $text
+}
+function Get-ReplayNarrative($kind,$current,$saved,$real,$played,$length,$known,$sample,$workDone,$baseline,$season) {
+    $pitch=($kind -eq 'pitching')
+    $unit=if ($pitch) { 'IP' } else { 'AB' }
+    if (!$current.G -and !$workDone) { return '' }
+    if (!$baseline) { return "No matching $season workload is available for this comparison." }
+    $ready=($played -gt 0 -and $saved.G -gt 0 -and $saved.G -le $played)
+    $final=$ready -and $known -and ($played -eq $length)
+    $volume=if ($pitch) { Get-ComparisonOuts $saved.IP } else { $saved.AB }
+    if ($final) { $current=$saved; $workDone=$volume }
+    if (!$workDone) { return '' }
+    $small=($workDone -lt 30 -or ($ready -and !$sample -and !$final))
+    if ($small) {
+        if ($final) { return "The replay ended with just $($current[$unit]) $unit. A rate comparison would rely on a small sample." }
+        return "Only $($current[$unit]) $unit so far. Give the replay more time before judging the season pace."
+    }
+    $prefix=if ($final) { 'Finished with' } elseif (!$known) { "At the $length-game benchmark, the estimate is" } elseif ($sample -eq 1) { 'Early pace suggests' } elseif ($sample -eq 3) { 'On track to finish with' } else { 'On pace for' }
+    $lead=''
+    $context=''
+    $best=0.0
+    $counts=if ($pitch) { 'SO','SV','W','BB' } else { 'HR','RBI','H','SB','BB','SO','R' }
+    $names=@{HR='home runs';RBI='RBI';H='hits';SB='steals';BB='walks';SO='strikeouts';R='runs';W='wins';SV='saves'}
+    if ($pitch) { $names.BB='walks allowed' }
+    if ($ready -and $volume -gt 0) {
+        $usage=[double]$length*$volume/$played/$baseline
+        foreach ($stat in $counts) {
+            if ([string]$real[$stat] -notmatch '^[0-9]+$' -or [double]$real[$stat] -lt 5) { continue }
+            $target=Get-ProjectedCount $stat $saved $played $length
+            if ($target -notmatch '^[0-9]+$') { continue }
+            $diff=[double]$target-[double]$real[$stat]
+            $gap=[Math]::Abs($diff)
+            $ratio=$gap/[double]$real[$stat]
+            if ($ratio -le 0.10 -or $gap -lt 2) { continue }
+            $weight=if ($stat -in 'HR','SV' -or ($pitch -and $stat -eq 'SO')) { 2.0 } elseif ($stat -in 'RBI','W','H') { 1.25 } else { 0.8 }
+            $score=$weight*$gap/[Math]::Sqrt([double]$real[$stat])
+            if ($score -le $best) { continue }
+            $best=$score
+            $side=if ($diff -gt 0) { 'above' } else { 'below' }
+            $label=$names[$stat]
+            if ($target -eq '1' -and $stat -ne 'RBI') { $label=$label -replace 's( allowed)?$','$1' }
+            $lead="$prefix $target $label, $gap $side the $season total of $($real[$stat])."
+            $chosenStat=$stat; $equalRate=$stat -notin "W","SV"; $context=""
+            if ($stat -notin 'W','SV') {
+                $per=100.0*([double]$saved[$stat]*$baseline/$volume/[double]$real[$stat]-1)
+                $direction=if ($per -gt 0) { 'higher' } else { 'lower' }
+                $by=if ($pitch) { 'per inning' } else { 'per at-bat' }
+                $paceWord=if ($final) { 'was' } else { 'is' }
+                $amount=if ([Math]::Abs($per) -le 10) { 'within 10% of actual' } else { ('{0:0.#}% {1} than actual' -f [Math]::Abs($per),$direction) }
+                $context="The $stat rate $by $paceWord $amount."
+            }
+        }
+        if ([Math]::Abs($usage-1) -gt 0.10) {
+            $how=if ($usage -gt 1) { 'more' } else { 'fewer' }
+            $usageText=('{0:0.#}% {1} {2} than in {3}' -f (100*[Math]::Abs($usage-1)),$how,$unit,$season)
+            if (!$lead) { $lead="$prefix $usageText." }
+            else {
+                $verb=if ($final) { 'Finished with' } else { 'Projected workload is' }
+                $context="$verb $usageText."
+                if ($equalRate) { $context="$verb $usageText, and the $chosenStat rate $by $paceWord $amount." }
+            }
+        }
+    }
+    $rates=if ($pitch) { 'ERA','WHIP','SO9','BB9' } else { 'OPS','BA','OBP','SLG' }
+    $rateNames=@{ERA='ERA';WHIP='WHIP';SO9='K/9';BB9='BB/9';BA='AVG';OPS='OPS';OBP='OBP';SLG='SLG'}
+    $top=0.0
+    $line=''
+    foreach ($keyRate in $rates) {
+        $v=[string]$current[$keyRate]; $refValue=[string]$real[$keyRate]
+        if ($v -notmatch '^[0-9]*[.]?[0-9]+$' -or $refValue -notmatch '^[0-9]*[.]?[0-9]+$') { continue }
+        $dist=[Math]::Abs([double]$v-[double]$refValue)/$script:rateBands[$keyRate]
+        if ($dist -le $top -and $line) { continue }
+        $top=$dist
+        $tense=if ($final) { 'finished at' } elseif ($sample -eq 1 -or !$ready) { 'so far is' } else { 'stands at' }
+        $line="$($rateNames[$keyRate]) $tense $v compared with $refValue in $season."
+    }
+    if (!$lead) {
+        if (!$ready) { return "$line Full-season totals need a verified team game count.".Trim() }
+        if (!$line) { return '' }
+        $lead=$line
+        $context=''
+    } elseif ($line -and (!$context -or ($top -gt 1 -and [Math]::Abs($usage-1) -le 0.10))) { $context=$line }
+    return "$lead $context".Trim()
+}
+
+function Update-Card {
+    $game = @(Get-Process -Name Baseball2026,Baseball2027 -ErrorAction SilentlyContinue)
+    if ($game.Count -ne 1) { Clear-Card 'Open one APC Baseball session (2026 or 2027)'; return }
+    $root = [Windows.Automation.AutomationElement]::RootElement
+    $pf = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$game[0].Id)
+    $wf = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Window)
+    $titles = @(foreach ($w in $root.FindAll([Windows.Automation.TreeScope]::Children,$pf)) {
+        foreach ($item in $w.FindAll([Windows.Automation.TreeScope]::Subtree,$wf)) {
+            if ($item.Current.Name -match ' Statistics and Ratings$') { $cardWindow = $item }
+            $item.Current.Name
+        }
+    })
+    $players = @($titles | ForEach-Object { if ($_ -match '^(.+?) Statistics and Ratings$') { $Matches[1] } })
+    if ($players.Count -ne 1) { $script:peekSelection=''; $script:placedCard=''; Clear-Card 'Open one APC player card'; return }
+    $player = $players[0]
+    $setup = [IO.File]::ReadAllBytes('C:\dksports-data\baseball\BaseballSetup.dat')
+    $folder = [Text.Encoding]::Default.GetString($setup,16867,150).Split([char]0)[0].Trim()
+    $nameKey = Convert-NameKey $player
+    $years = @(Get-PlayerYears $folder $nameKey)
+    if (!$years.Count) { Clear-Card "No player-season record found for $player"; return }
+    $windowToken="$($game[0].Id)|$folder|$nameKey|$($cardWindow.GetRuntimeId() -join '.')"
+    $foreground=[CardOverlap]::GetForegroundWindow()
+    if ($script:peekSelection -ne $windowToken -or
+        ($foreground -eq [IntPtr]$cardWindow.Current.NativeWindowHandle -and $foreground -ne $script:lastForeground)) {
+        $script:peekEvidence=@{}
+        $script:peekToken=''
+        $script:peekSelection=$windowToken
+    }
+    $script:lastForeground=$foreground
+    $year = $years[0]
+    if ($years.Count -gt 1) {
+        $rosters = @($titles | ForEach-Object { if ($_ -match '^(.+?)\s+Roster\b') { $Matches[1].Trim() } })
+        $headingTeam = ''
+        if ($rosters.Count -ne 1) {
+            try { $heading = Get-IdentityHeading }
+            catch { Show-HeadingWait $windowToken $player; return }
+            foreach ($line in ($heading -split '[\r\n]+')) {
+                $clean = Convert-NameKey $line
+                $offset = $clean.IndexOf($nameKey)
+                if ($offset -ge 0) {
+                    $headingTeam = $clean.Substring($offset + $nameKey.Length)
+                    if ($headingTeam) { break }
+                }
+            }
+            if (!$headingTeam) {
+                $read = if ($heading) { ($heading -replace '[\r\n]+',' ') } else { 'no text detected' }
+                Show-HeadingWait $windowToken $player
+                return
+            }
+        }
+        $teamBytes = [IO.File]::ReadAllBytes((Join-Path $folder 'Teamdata'))
+        $matchedYears = @{}
+        if ($teamBytes.Length % 1000 -eq 0) {
+            for ($i = 0; $i -lt $teamBytes.Length; $i += 1000) {
+                $teamName = [Text.Encoding]::Default.GetString($teamBytes,$i,15).Trim([char]0,[char]32)
+                if ($headingTeam) {
+                    $nickname = [Text.Encoding]::Default.GetString($teamBytes,$i+15,15).Trim([char]0,[char]32)
+                    if ($headingTeam -notin @((Convert-NameKey $teamName),(Convert-NameKey $nickname))) { continue }
+                } elseif ($teamName -ne $rosters[0]) { continue }
+                # The roster contains one-based BBPLAYER record numbers.
+                for ($slot = 0; $slot -lt 50; $slot++) {
+                    $recordNumber = [string][BitConverter]::ToUInt16($teamBytes,$i+101+2*$slot)
+                    foreach ($candidateYear in $years) {
+                        if ($script:recordYears[$nameKey][$candidateYear].ContainsKey($recordNumber)) {
+                            $matchedYears[$candidateYear] = $true
+                        }
+                    }
+                }
+            }
+        }
+        if ($matchedYears.Count -ne 1) { Clear-Card "Roster could not distinguish the $player seasons ($($years -join ', '))"; return }
+        $year = @($matchedYears.Keys)[0]
+    }
+    $lookupFailure=$null
+    do {
+    $lookup = "$year|$nameKey"
+    $shared195=$false
+    $initialFallback=$false
+    if (!$index.ContainsKey($lookup)) {
+        # APC sometimes inserts standalone middle initials into the displayed name.
+        $baseName=$player -replace '(?<=\s)\p{L}\.?(?=\s)',''
+        $lookup="$year|$(Convert-NameKey $baseName)"
+        $initialFallback=$true
+    }
+    if ($index.ContainsKey($lookup)) {
+        $choices=$index[$lookup]
+        $shared195=$script:sharedNames195.ContainsKey($lookup)
+    } else {
+        # Nicknames broaden the year/name search. The existing verification below
+        # then requires historical stats or a matching club before opening a card.
+        $parts=$baseName.Trim() -split '\s+',2
+        $seen=@{}
+        $choices=@(if ($parts.Count -eq 2) {
+            $first=Convert-NameKey $parts[0]
+            $family=Convert-NameKey $parts[1]
+            foreach ($group in $script:givenNameGroups) {
+                $variants=$group.Split(' ')
+                if ($variants -notcontains $first) { continue }
+                foreach ($variant in $variants) {
+                    $aliasKey="$year|$variant$family"
+                    if (!$index.ContainsKey($aliasKey)) { continue }
+                    foreach ($candidate in $index[$aliasKey]) {
+                        $person=[string]$candidate[0]
+                        if (!$seen.ContainsKey($person)) {
+                            $seen[$person]=$true
+                            ,$candidate
+                        }
+                    }
+                }
+            }
+        })
+        if (!$choices.Count) { $lookupFailure="No historical match for $player in $year"; break }
+    }
+    $seasonRecordMap=$script:recordYears[$nameKey][[string]$year]
+    $nameCollision=$choices.Count -gt 1
+    $matchingClub=''
+    if ($choices.Count -gt 1 -or $initialFallback) {
+        $rosters=@($titles | ForEach-Object { if ($_ -match '^(.+?)\s+Roster\b') { $Matches[1].Trim() } } | Select-Object -Unique)
+        if ($rosters.Count -eq 1) { $matchingClub=$rosters[0] }
+        $nums=@($script:recordYears[$nameKey][[string]$year].Keys)
+        if ($nums.Count -gt 1 -or !$matchingClub) {
+            try {
+                $caption=Get-IdentityHeading
+                foreach ($line in ($caption -split '[\r\n]+')) {
+                    if ($line -match '^\s*(?:#?\d+\s+)?(.+?)\s*[-–—]\s*(.+?)\s*$') {
+                        $who=$Matches[1]; $club=$Matches[2].Trim()
+                        if ((Convert-NameKey $who) -eq $nameKey) { $matchingClub=$club; break }
+                    }
+                }
+            } catch {}
+        }
+        $number=Get-ReplayRecord $folder $nums $matchingClub
+        if ($nums.Count -gt 1 -and !$number) {
+            # The first numeric batting row is historical even during a live replay.
+            $priorRead=$script:readStatus
+            try {
+                foreach ($kind in 'identityBat','identityPitch') {
+                    $rowText=Get-CardHeading $cardWindow $game[0].Id -ReplayGrid -mode $kind
+                    if (!$rowText) {
+                        Read-UncoveredIdentity
+                        $rowText=$script:peekEvidence[$kind]
+                    }
+                    $cells=@($rowText -split '[|]')
+                    if ($kind -eq 'identityBat') {
+                        $count=24; $slots=0,2,3,6; $fields=4,5,7,10; $prefix=''
+                    } else {
+                        $count=28; $slots=0,1,3,4; $fields=4,5,8,9; $prefix='pitch/'
+                    }
+                    if ($cells.Count -ne $count) { continue }
+                    $values=@(foreach ($slot in $slots) { if ($cells[$slot] -match '^\d+$') { [int]$cells[$slot] } })
+                    if ($values.Count -ne 4) { continue }
+                    if (($kind -eq 'identityBat' -and !$values[1]) -or ($kind -eq 'identityPitch' -and !$values[2])) { continue }
+                    $owners=@(foreach ($c in $choices) {
+                        $entryKey=$prefix+[string]$c[0]
+                        if (!$history.GetEntry($entryKey)) { continue }
+                        foreach ($r in $json.DeserializeObject((Read-Entry $entryKey))) {
+                            if ([string]$r[0] -eq [string]$year -and ($r[$fields] -join '|') -eq ($values -join '|')) { ,$c; break }
+                        }
+                    })
+                    $records=@(foreach ($n in $nums) {
+                        $offset=([int]$n-1)*1200
+                        if ($kind -eq 'identityBat') {
+                            if ([BitConverter]::ToUInt16($script:replayBytes,$offset+932) -eq $values[1] -and
+                                [BitConverter]::ToUInt16($script:replayBytes,$offset+937) -eq $values[2]) { $n }
+                        } elseif ($script:replayBytes[$offset+524] -eq $values[0] -and
+                                  $script:replayBytes[$offset+525] -eq $values[1] -and
+                                  $script:replayBytes[$offset+516] -eq $values[2]) { $n }
+                    })
+                    if ($owners.Count -eq 1 -and $records.Count -eq 1) {
+                        $choices=$owners
+                        $number=$records[0]
+                        $selectedRecordMap=@{}
+                        $selectedRecordMap[[string]$number]=$seasonRecordMap[[string]$number]
+                        $seasonRecordMap=$selectedRecordMap
+                        break
+                    }
+                }
+            } catch {} finally { $script:readStatus=$priorRead }
+        }
+        $verified=@{}
+        # Multiple APC stints can verify one historical person even with no readable club.
+        $checkRecords=if ($number -gt 0) { $number } else { $nums }
+        $recordIndex=0
+        foreach ($record in $checkRecords) {
+            $matchesForRecord=@{}
+            $start=([int]$record-1)*1200
+            $ab=[BitConverter]::ToUInt16($script:replayBytes,$start+932)
+            $hits=[BitConverter]::ToUInt16($script:replayBytes,$start+937)
+            $wins=$script:replayBytes[$start+524]
+            $losses=$script:replayBytes[$start+525]
+            $games=$script:replayBytes[$start+516]
+            foreach ($candidate in $choices) {
+                $pidKey=[string]$candidate[0]
+                foreach ($entryName in @($pidKey,"pitch/$pidKey")) {
+                    if (!$history.GetEntry($entryName)) { continue }
+                    foreach ($r in $json.DeserializeObject((Read-Entry $entryName))) {
+                        if ($r[0] -ne [string]$year) { continue }
+                        if ($entryName -eq $pidKey) {
+                            if ($ab -gt 0 -and $ab -eq $r[5] -and $hits -eq $r[7]) { $matchesForRecord[$pidKey]=$true }
+                        } elseif ($games -gt 0 -and $games -eq $r[8] -and $wins -eq $r[4] -and $losses -eq $r[5]) { $matchesForRecord[$pidKey]=$true }
+                    }
+                }
+            }
+            if ($recordIndex -eq 0) { $verified=$matchesForRecord }
+            else {
+                foreach ($keyToCheck in @($verified.Keys)) {
+                    if (!$matchesForRecord.ContainsKey($keyToCheck)) { $verified.Remove($keyToCheck) }
+                }
+            }
+            $recordIndex++
+        }
+        if ($verified.Count) { $choices=@(foreach ($c in $choices) { if ($verified.ContainsKey([string]$c[0])) { ,$c } }) }
+        if ($matchingClub -and ($choices.Count -gt 1 -or !$verified.Count)) {
+            $clubChoices=@(foreach ($c in $choices) {
+                foreach ($code in $c[1]) {
+                    $team=[string]$teamNames["$year|$code"]
+                    if ($team -eq $matchingClub -or $team.EndsWith(" $matchingClub",[StringComparison]::OrdinalIgnoreCase) -or $team.StartsWith("$matchingClub ",[StringComparison]::OrdinalIgnoreCase)) { ,$c; break }
+                }
+            })
+            if ($shared195 -and !$verified.Count -and ($ab -gt 0 -or $games -gt 0)) {
+                $lookupFailure="Historical stats conflict for $player in $year"
+                break
+            }
+            if ($clubChoices.Count) { $choices=$clubChoices }
+            elseif ($initialFallback -and !$verified.Count) { $lookupFailure="Could not verify $player in $year"; break }
+        } elseif ($initialFallback -and !$verified.Count) { $lookupFailure="Could not verify $player in $year"; break }
+    }
+    # Never infer the winner of a primary/alias collision from suffixes alone.
+    if ($shared195 -and $choices.Count -ne 1) {
+        $lookupFailure="Ambiguous historical match for $player in $year"
+        break
+    }
+    # Some historical aliases omit Jr. even when APC has two distinct records.
+    if ($choices.Length -gt 1 -and $script:recordYears[$nameKey][[string]$year].Count -eq 1) {
+        $claimed=@{}
+        foreach ($suffix in 'jr','sr','ii','iii','iv') {
+            $qualified=$nameKey+$suffix
+            $qualifiedKey="$year|$qualified"
+            if ($script:recordYears.ContainsKey($qualified) -and
+                $script:recordYears[$qualified].ContainsKey([string]$year) -and
+                $index.ContainsKey($qualifiedKey) -and $index[$qualifiedKey].Length -eq 1) {
+                $claimed[[string]$index[$qualifiedKey][0][0]]=$true
+            }
+        }
+        $remaining=@(foreach ($candidate in $choices) {
+            if (!$claimed.ContainsKey([string]$candidate[0])) { ,$candidate }
+        })
+        if ($remaining.Count -eq 1) { $choices=$remaining }
+    }
+    if ($choices.Length -eq 1) { $id = $choices[0][0] }
+    else {
+        $teams = @($titles | ForEach-Object { if ($_ -match '^(.+?)\s+Roster\b') { $Matches[1].Trim() } })
+        $aliases = @{'Los Angeles (N)'='LAN';'Sacramento'='ATH'}
+        if ($teams.Count -ne 1 -or !$aliases.ContainsKey($teams[0])) { $lookupFailure="Multiple historical matches for $player"; break }
+        $resolved = @(foreach ($candidate in $choices) { if ($candidate[1] -contains $aliases[$teams[0]]) { $candidate[0] } })
+        if ($resolved.Count -ne 1) { $lookupFailure="Unresolved roster for $player"; break }
+        $id = $resolved[0]
+    }
+    } while ($false)
+
+    if ($lookupFailure) {
+        $seasonRecordMap=$script:recordYears[$nameKey][[string]$year]
+        $numbers=@($seasonRecordMap.Keys)
+        if ($numbers.Count -ne 1) { Clear-Card $lookupFailure; return }
+        $number=$numbers[0]
+        if (!$script:legalAliases) {
+            $script:legalAliases=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'historical-aliases.json')))
+        }
+        $keyForAlias="$year|$nameKey"
+        $candidates=$script:legalAliases[$keyForAlias]
+        # A season-local mapping is an additional candidate subject to the same verification.
+        $overrideFile=Join-Path $folder 'CareerCardAliases.csv'
+        if (Test-Path -LiteralPath $overrideFile) {
+            $overrides=@(Import-Csv -LiteralPath $overrideFile | Where-Object {
+                $_.Year -eq [string]$year -and (Convert-NameKey $_.APCName) -eq $nameKey
+            })
+            if ($overrides.Count -eq 1) {
+                $candidates=$index["$year|$(Convert-NameKey $overrides[0].HistoricalName)"]
+            }
+        }
+        $offset=([int]$number-1)*1200
+        $ab=[BitConverter]::ToUInt16($script:replayBytes,$offset+932)
+        $hits=[BitConverter]::ToUInt16($script:replayBytes,$offset+937)
+        $games=$script:replayBytes[$offset+516]
+        $wins=$script:replayBytes[$offset+524]
+        $losses=$script:replayBytes[$offset+525]
+        $confirmed=@(foreach ($candidate in $candidates) {
+            $person=[string]$candidate[0]
+            $matched=$false
+            foreach ($entry in $person,"pitch/$person") {
+                if (!$history.GetEntry($entry)) { continue }
+                foreach ($row in $json.DeserializeObject((Read-Entry $entry))) {
+                    if ([string]$row[0] -ne [string]$year) { continue }
+                    if ($entry -eq $person) {
+                        if ($ab -gt 0 -and $ab -eq $row[5] -and $hits -eq $row[7]) { $matched=$true; break }
+                    } elseif ($games -gt 0 -and $games -eq $row[8] -and $wins -eq $row[4] -and $losses -eq $row[5]) {
+                        $matched=$true; break
+                    }
+                }
+                if ($matched) { break }
+            }
+            if ($matched) { ,$candidate }
+        })
+        if ($confirmed.Count -ne 1) { Clear-Card $lookupFailure; return }
+        $choices=$confirmed
+        $id=$choices[0][0]
+        $nameCollision=$false
+        $matchingClub=''
+    }
+    $historical = $jerseys["$id|$year"]
+    $seasonTeams = @(foreach ($candidate in $choices) { if ($candidate[0] -eq $id) { foreach ($c in $candidate[1]) { $c } } })
+    $displayTeams = $seasonTeams
+    $roster = @($titles | ForEach-Object { if ($_ -match '^(.+?)\s*Roster\b') { $Matches[1].Trim() } } | Select-Object -Unique)
+    $recordView = if ($matchingClub) { $matchingClub } elseif ($roster.Count -eq 1) { $roster[0] }
+    if ($seasonTeams.Count -gt 1) {
+        # A city can own two stints. The open player's club takes precedence.
+        try {
+            $caption = Get-IdentityHeading
+            foreach ($line in ($caption -split '[\r\n]+')) {
+                if ($line -match '^\s*(?:#?\d+\s+)?(.+?)\s*[-–—]\s*(.+?)\s*$') {
+                    $who = $Matches[1]; $club = $Matches[2].Trim()
+                    if ((Convert-NameKey $who) -eq $nameKey) { $recordView = $club; break }
+                }
+            }
+        } catch { } # An obscured heading can still be resolved by a unique roster.
+        if ($recordView) {
+            $label = ($recordView -replace '\s*\(([AN])\)$',' ($1)').Trim()
+            $alias = @{'Chicago (A)'='CHA';'Chicago (N)'='CHN';'New York (A)'='NYA';'New York (N)'='NYN'}
+            $selected = @(foreach ($code in $seasonTeams) {
+                $team = [string]$teamNames["$year|$code"]
+                if ($alias[$label] -eq $code -or $team -eq $label -or $team.StartsWith("$label ",[StringComparison]::OrdinalIgnoreCase) -or $team.EndsWith(" $label",[StringComparison]::OrdinalIgnoreCase)) { $code }
+            })
+            if ($selected.Count -eq 1) {
+                $displayTeams = $selected
+                if ($alias.ContainsKey($label)) { $recordView = $teamNames["$year|$($selected[0])"] }
+            }
+        }
+    }
+    $identity = "$folder|$year|$id|$($displayTeams -join ',')"
+    $hasPitch = $null -ne $history.GetEntry("pitch/$id")
+    $hasField = $null -ne $history.GetEntry("field/$id")
+    $hasBat = $null -ne $history.GetEntry($id)
+    if ($script:identity -ne $identity) {
+        $script:markedSeasons.Clear()
+        $script:gridSorts.Clear()
+        $photoRecords=$seasonRecordMap
+        if ($nameCollision -and $number -and $seasonRecordMap.ContainsKey([string]$number)) {
+            $photoRecords=@{}
+            $photoRecords[[string]$number]=$seasonRecordMap[[string]$number]
+        }
+        Set-PlayerPortrait $folder $year $player $id ($years.Count -gt 1) $nameCollision $photoRecords
+        if (!$portrait.Image) {
+            try {
+                $frame=Get-CardHeading $cardWindow $game[0].Id -mode 'portrait' -CaptureOnly
+                if ($frame.Png) {
+                    $stream=[IO.MemoryStream]::new([byte[]]$frame.Png)
+                    try {
+                        $image=[Drawing.Image]::FromStream($stream)
+                        try { $portrait.Image=[Drawing.Bitmap]::new($image) } finally { $image.Dispose() }
+                    } finally { $stream.Dispose() }
+                    $portrait.Visible=$true
+                }
+            } catch { }
+        }
+        $brandCodes = @(foreach ($code in $displayTeams) { Get-TeamCode $code })
+        Set-TeamBrand $folder $year $brandCodes $seasonRecordMap ($seasonTeams.Count -gt 1 -and $displayTeams.Count -eq 1) $player
+        Set-CrossEraLogo194 $folder $year $photoRecords
+        Sync-Club191
+        $script:identity = $identity
+        $pitchFirst=$hasPitch -and (!$hasBat -or ($defaults.ContainsKey("$year|$id") -and !$battingFirst.ContainsKey("$year|$id")))
+        $script:leadPitchTab=$pitchFirst
+        $script:mode = if ($pitchFirst) { 'pitching' } elseif ($hasBat) { 'batting' } else { 'fielding' }
+        $script:discipline=if ($post.GetEntry("Pitching/$id") -and ($script:mode -eq 'pitching' -or !$post.GetEntry("Batting/$id"))) { 'Pitching' } else { 'Batting' }
+    }
+    $replayMode = $script:mode -in 'batting','pitching'
+    $jerseyKey = "$identity|$($cardWindow.Current.NativeWindowHandle)"
+    if ($script:jerseyKey -ne $jerseyKey) {
+        $script:jerseyKey = $jerseyKey
+        $script:cardJersey = ''
+        $script:nextJerseyRead = [datetime]::MinValue
+    }
+    if (!$historical -and !$script:cardJersey -and [datetime]::UtcNow -ge $script:nextJerseyRead) {
+        $script:nextJerseyRead = [datetime]::UtcNow.AddSeconds(5)
+        try {
+            $caption = Get-IdentityHeading
+            foreach ($line in ($caption -split '[\r\n]+')) {
+                if ($line -match '^\s*#?\s*(\d{1,3})\s+(.+?)\s+[-–—]\s+\S') {
+                    $digits = $Matches[1]
+                    if ((Convert-NameKey $Matches[2]) -eq $nameKey) { $script:cardJersey = $digits; break }
+                }
+            }
+        } catch { } # Some game headings are obscured or unavailable to Windows OCR.
+    }
+    $outsFile = $null
+    if ($script:mode -eq 'fielding' -and $replay.Checked) { $outsFile = Get-Item -LiteralPath (Join-Path $folder 'BBPLAYER2') -ErrorAction SilentlyContinue }
+    $liveStats=$null
+    $liveText=''
+    $heldStats=$false
+    $cardKey="$identity|$script:mode|$($game[0].Id)|$($cardWindow.Current.NativeWindowHandle)|$recordView"
+    if ($script:verifiedReplay.Key -ne $cardKey) { $script:verifiedReplay=$null }
+    $script:readStatus="Waiting for APC $script:mode tab"
+    if ($replay.Checked -and $replayMode -and $cardWindow) {
+        try {
+            $rowText=Get-CardHeading $cardWindow $game[0].Id -ReplayGrid -mode $script:mode
+            if ($rowText) {
+                $liveStats=Convert-LiveReplayRow $rowText $script:mode
+                if (!$liveStats) { $script:readStatus='APC row failed validation' }
+            }
+            if ($liveStats) { $liveText=$rowText }
+        } catch { $liveStats=$null; $script:readStatus=$_.Exception.GetBaseException().Message }
+        $numbers=@($seasonRecordMap.Keys)
+        $activeRecord=Get-ReplayRecord $folder $numbers $recordView
+        if ($activeRecord) {
+            # Compare this stint's saved batting totals, independent of unrelated file writes.
+            $saved=Get-ReplayStats $script:replayBytes $activeRecord $script:mode
+            $baseline=($saved.Keys | Sort-Object | ForEach-Object { "$_=$($saved[$_])" }) -join '|'
+            $prior=$script:verifiedReplay
+            if ($prior -and ($prior.Record -ne $activeRecord -or $prior.Baseline -ne $baseline)) {
+                $prior=$null
+                $script:verifiedReplay=$null
+            }
+            $progressField=if ($script:mode -eq 'pitching') { 'BF' } else { 'PA' }
+            if ($prior -and (!$liveStats -or $liveStats[$progressField] -lt $prior.Stats[$progressField] -or
+                ($script:mode -eq 'pitching' -and [double]$liveStats.IP -lt [double]$prior.Stats.IP))) {
+                $liveStats=$prior.Stats
+                $liveText=$prior.Text
+                $heldStats=$true
+                $script:readStatus='Holding verified replay row'
+            } elseif ($liveStats) {
+                $script:verifiedReplay=@{Key=$cardKey; Record=$activeRecord; Baseline=$baseline; Stats=$liveStats; Text=$liveText}
+            }
+        } else { $script:verifiedReplay=$null }
+    }
+    $key = "$script:discipline|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$script:readStatus|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
+    $script:waitingWindow=''
+    $grid.ColumnHeadersVisible=$true
+    $placementKey="$windowToken|$identity|$recordView"
+    $placeCard=$placementKey -ne $script:placedCard
+    if (!$placeCard -and $key -eq $script:lastKey) { return }
+    $viewToken="$identity|$windowToken|$script:mode|$script:discipline|$($byTeam.Checked)|$($scope.Checked)|$($replayOnly.Checked)|$($replay.Checked)"
+    $restoreView=$script:gridReady -and $script:lastGridView -eq $viewToken
+    $previousTop=$grid.FirstDisplayedScrollingRowIndex
+    $previousX=$grid.HorizontalScrollingOffset
+    $grid.PinTotal($null)
+    $script:gridReady=$false
+    $layoutButton.Visible=$false
+    $txPanel.Visible=$false
+    $grid.Visible=$true
+    if ($null -ne $script:heatLegend198) { $heatLegend198.Visible=$false }
+    $script:statView=$null
+    $grid.Rows.Clear()
+    $grid.DefaultCellStyle.Font=$script:statBodyFont
+    $grid.DefaultCellStyle.Padding=[Windows.Forms.Padding]::new(5,4,5,4)
+    $entry = $id
+    if ($script:mode -eq 'pitching') {
+        Set-Columns 'pitch-columns'
+        $grid.Columns['FIP'].DisplayIndex=$grid.Columns['ERA'].DisplayIndex+1
+        $grid.Columns['FIP'].ToolTipText='Fielding Independent Pitching. Lower is better. Career FIP weights seasons by innings pitched.'
+        $entry = "pitch/$id"
+        
+    } elseif ($script:mode -eq 'fielding') {
+        Set-Columns 'field-columns'
+        [void]$grid.Columns.Add('PB','PB')
+        [void]$grid.Columns.Add('Lg Fld%','Lg Fld%')
+        $grid.Columns['PB'].DisplayIndex=$grid.Columns['SB'].DisplayIndex
+        $grid.Columns['Lg Fld%'].DisplayIndex=$grid.Columns['Fld%'].DisplayIndex+1
+        $grid.Columns['Lg Fld%'].ToolTipText='Historical league fielding percentage at this position and season'
+        $grid.Columns['PB'].ToolTipText='Passed balls charged to the catcher'
+        $entry = "field/$id"
+    } else {
+        Set-Columns 'columns'
+        
+    }
+    if ($script:mode -in 'honors','milestones','transactions','award voting','postseason') {
+        $entry = if ($hasBat) { $id } elseif ($hasPitch) { "pitch/$id" } else { "field/$id" }
+    }
+    $buttons['postseason'].Visible=$true
+    $switchPost.Visible=($script:mode -eq 'postseason' -and $null -ne $post.GetEntry("Pitching/$id") -and $null -ne $post.GetEntry("Batting/$id"))
+    $switchPost.Text=if ($script:discipline -eq 'Pitching') { 'Show batting' } else { 'Show pitching' }
+    $buttons['award voting'].Visible = $true
+    $buttons['milestones'].Visible = $true
+    $buttons['honors'].Visible = $true
+    $buttons['transactions'].Visible = $true
+    $buttons['fielding'].Visible = $hasField
+    $buttons['pitching'].Visible = $hasPitch
+    $buttons['batting'].Visible = $hasBat
+    foreach ($button in $buttons.Values) { if ($button.Tag -eq $script:mode) {
+        $button.BackColor = $script:theme19.Active
+        $button.ForeColor = if ($script:appearance191 -in 'TeamLight','TeamDark') { $script:theme19.ClubInk } else { [Drawing.Color]::White }
+        $button.FlatAppearance.MouseOverBackColor=$button.BackColor
+        $button.FlatAppearance.MouseDownBackColor=$button.BackColor
+    } else {
+        $button.BackColor = $script:theme19.Canvas
+        $button.ForeColor = $script:theme19.Inactive
+        $button.FlatAppearance.MouseOverBackColor=$script:theme19.Hover
+        $button.FlatAppearance.MouseDownBackColor=$script:theme19.Pressed
+    } }
+    $nav.SuspendLayout()
+    try {
+        $tabOrder=@('batting','pitching','fielding','postseason','transactions','honors','award voting','milestones')
+        if ($script:leadPitchTab) { $tabOrder[0]='pitching'; $tabOrder[1]='batting' }
+        for ($ti=0; $ti -lt $tabOrder.Count; $ti++) {
+            $navButton=$buttons[$tabOrder[$ti]]
+            if ($nav.Controls.GetChildIndex($navButton) -ne $ti) { $nav.Controls.SetChildIndex($navButton,$ti) }
+            $navButton.TabIndex=$ti
+        }
+    } finally { $nav.ResumeLayout($true) }
+    $nav.Invalidate($true)
+    $scope.Text = "Limit career to $year"
+    $scope.Visible = $true
+    $bio.Text = "  " + $bios[$id]
+    $reader = [IO.StreamReader]::new($profiles.GetEntry($id).Open())
+    try { $profile = $json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+    $limit = if ($scope.Checked) { [int]$year } else { 9999 }
+    $profileYear = $profile[2].Keys | Where-Object { [int]$_ -le $limit } | Sort-Object -Descending | Select-Object -First 1
+    $info = @('','','',@())
+    if ($profileYear) { $info = $profile[2][$profileYear] }
+    if ($profile[0]) { $bio.Text = "  $($profile[0])    |    $($bios[$id])" }
+    $summary.Text = "  $($info[0])"
+    if ($info[1]) { $summary.Text += "    |    College: $($info[1])" }
+    $summary.Visible = [bool]$summary.Text.Trim()
+    $events = @()
+    $awardEntry = $honorArchive.GetEntry($id)
+    if ($awardEntry) {
+        $reader = [IO.StreamReader]::new($awardEntry.Open())
+        try { $events = $json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+    }
+    $titleTips213=@{}
+    # Normalize a fresh copy of the player events; preserve the source archive.
+    foreach ($crown216 in $events) {
+        if ($crown216[2] -notin 'Triple Crown','Pitching Triple Crown') { continue }
+        $yr216=[int]$crown216[0]
+        $key216="$id|$yr216"
+        if ($yr216 -eq 2024 -and $id -in 'salech01','skubata01') {
+            $crown216[2]='Pitching Triple Crown'
+            $crown216[4]='PTC'
+        }
+        if ($key216 -eq 'duffyhu01|1894') {
+            $crown216[2]='Triple Crown (disputed)'
+            $crown216[3]='NL RBI · Sam Thompson 149, Hugh Duffy 145'
+            $crown216[4]=''
+            continue
+        }
+        if ($crownDetails216.ContainsKey($key216)) {
+            $crown216[3]=$crownDetails216[$key216]
+            if ($yr216 -eq $year) { $titleTips213[$crown216[2]]="$yr216 · $($crown216[3])" }
+        }
+    }
+    $ott215=$false
+    $titleEvents213=[Collections.ArrayList]::new()
+    if ($leaders213.ContainsKey($id)) {
+        foreach ($lead213 in $leaders213[$id]) {
+            if ([int]$lead213[0] -gt $limit) { continue }
+            $label213=$labels213[$lead213[2]]
+            $share213=if ($lead213[5] -gt 1) { " · tied ($($lead213[5]) players)" } else { '' }
+            $result213="$($lead213[3]) · $($lead213[4]) $($lead213[2])$share213"
+            if ($lead213[2] -eq 'BA' -and $lead213[0] -eq 1910 -and $lead213[3] -eq 'AL') { $result213+=' · Official title (disputed)' }
+            if ($lead213[2] -eq 'ERA' -and $lead213[0] -eq 1981 -and $lead213[3] -eq 'AL') { $result213+=' · Exact innings (original award to McCatty)' }
+            if ($lead213[3] -eq 'NL') {
+                if ($lead213[2] -eq 'HR' -and $lead213[0] -ge 1959) {
+                    $result213+=' · Mel Ott Memorial Award'
+                    if ($lead213[0] -eq $year) { $ott215=$true }
+                }
+                if ($lead213[2] -eq 'SB' -and $lead213[0] -ge 1978) { $result213+=' · Lou Brock Award' }
+            }
+            if ($lead213[2] -eq 'BA' -and $lead213[0] -ge 2016) {
+                if ($lead213[3] -eq 'AL') { $result213+=' · Rod Carew' } else { $result213+=' · Tony Gwynn' }
+            }
+            [void]$titleEvents213.Add([object[]]@($lead213[0],$lead213[1],$label213,$result213,''))
+            if ($lead213[0] -eq $year) { $titleTips213[$label213]="$year · $result213" }
+        }
+    }
+    if ($showTitles213.Checked -or $script:mode -eq 'honors') {
+        foreach ($row213 in $titleEvents213) { $events+=,($row213) }
+    }
+    $seasonNames = @(foreach ($eventRow in $events) { if ($eventRow[0] -eq $year -and $eventRow[2] -ne 'Triple Crown (disputed)' -and ($eventRow[2] -in @('Triple Crown','Pitching Triple Crown') -or $showTitles213.Checked -or !$titleTips213.ContainsKey($eventRow[2]))) { $eventRow[2] } })
+    $details.Visible = $true
+    $script:reference = $profile[1]
+    $web.Visible = [bool]$script:reference
+    $script:profileText = (@($bio.Text.Trim(),$info[0],$info[1]) + @('','Honors') + @($info[3])) -join [Environment]::NewLine
+    if (!$info[2]) { $script:profileText += "No recorded honors in this range." }
+    $script:bioLimit = $limit
+    $script:visibleFamily = @(Get-BaseballFamily $id $limit)
+    $note = $bioExtras.stories[$id]
+    if ($note -and [int]$note[0] -le $limit) {
+        $script:profileText = (@('Behind the card', $note[1], $note[2], ('Source: ' + $note[3]), $note[4], '', $script:profileText) -join [Environment]::NewLine)
+    }
+    if ($script:visibleFamily.Count) {
+        $script:profileText += ([Environment]::NewLine * 2) + ((@('Baseball family') + @($script:visibleFamily | ForEach-Object { $_.Label }) + @('', $familyCredit)) -join [Environment]::NewLine)
+    }
+    $traits = @()
+    $positionYear = $profile[2].Keys | Where-Object { [int]$_ -le [int]$year } | Sort-Object -Descending | Select-Object -First 1
+    $pos=''
+    $positionBadge.Text = ''
+    if ($positionYear -and $profile[2][$positionYear][0] -match '^Primary position:\s*([^|]+)') {
+        $pos = $Matches[1].Trim()
+        $positionNames = @{P='Pitcher';C='Catcher';'1B'='First base';'2B'='Second base';'3B'='Third base';SS='Shortstop';LF='Left field';CF='Center field';RF='Right field';OF='Outfield';DH='Designated hitter'}
+        $positionBadge.Text = if ($positionNames.ContainsKey($pos)) { $positionNames[$pos] } else { $pos }
+    }
+    $positionBadge.Visible = [bool]$positionBadge.Text
+    $positionBadge.Width = $positionBadge.PreferredWidth + 22
+    $positionBadge.ForeColor = $status.ForeColor
+    $positionBadge.BackColor = $status.BackColor
+    $lifeFacts = @(foreach ($fact in $bioExtras.color[$id]) {
+        if ([int]$fact[0] -le $limit) { "$($fact[1])  ·  $($fact[2])" }
+    })
+    if ($lifeFacts.Count) {
+        $script:profileText += ([Environment]::NewLine * 2) + ($lifeFacts -join [Environment]::NewLine)
+    }
+    $extraLines=@()
+    $bioEntry=$bioArchive.GetEntry($id)
+    if ($bioEntry) {
+        $reader=[IO.StreamReader]::new($bioEntry.Open())
+        try { $seasonNotes=$json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+        $extraLines=@($seasonNotes[[string]$year] | Where-Object { $_ })
+        if ($extraLines.Count) { $script:profileText += [Environment]::NewLine + ($extraLines -join [Environment]::NewLine) }
+    }
+    $schoolStory=''
+    if ($info[1] -and $info[0] -match 'MLB debut:\s*(\d{4})-') {
+        $debutYear=[int]$Matches[1]
+        $lastSchoolYear=0
+        $schools=@()
+        foreach ($schoolDetail in ($info[1] -split '; ')) {
+            if ($schoolDetail -notmatch '^(.+) \(([0-9, ]+)\)$') { continue }
+            $schoolName=$Matches[1]
+            $schoolYears=$Matches[2] -split ', *'
+            foreach ($schoolYear in $schoolYears) {
+                $y=[int]$schoolYear
+                if ($y -gt $debutYear -or $y -gt $limit -or $y -lt $lastSchoolYear) { continue }
+                if ($y -gt $lastSchoolYear) { $schools=@(); $lastSchoolYear=$y }
+                $schools+=$schoolName
+            }
+        }
+        if ($schools.Count) {
+            $schoolStory='College to MLB  ·  ' + ($schools -join ' and ') + " ($lastSchoolYear)"
+            $gap=$debutYear-$lastSchoolYear
+            $timing=if ($gap -eq 0) { 'the same year' } elseif ($gap -eq 1) { 'one year later' } else { "$gap years later" }
+            $schoolStory+=". Made his MLB debut $timing ($debutYear)."
+            $script:profileText += [Environment]::NewLine + $schoolStory
+        }
+    }
+    # Suppress only the generic draft/debut line for the same draft year.
+    $draft17=$note -and [int]$note[0] -le $limit -and $note[2] -match '\bdrafted\b'
+    $draftYear17=if ($draft17) { [string]$note[0] } else { '' }
+    $bioLines=@(
+        if ($note -and [int]$note[0] -le $limit) {
+            $heading17=[string]$note[1]
+            if ($draft17 -and "$heading17 $($note[2])" -notmatch $draftYear17) { $heading17+=" ($draftYear17)" }
+            "$heading17  ·  $($note[2])"
+        }
+        if ($script:visibleFamily.Count) {
+            'Baseball family  ·  ' + (($script:visibleFamily | Select-Object -First 2 | ForEach-Object { $_.Label }) -join ' / ')
+        }
+        if ($extraLines.Count) {
+            # Prefer a specific draft, signing, return or defensive role over a generic debut.
+            $specific=@($extraLines | Where-Object { $_ -notlike 'He began his major-league career*' })
+            if ($draft17) {
+                $specific=@($specific | Where-Object { $_ -notlike "* drafted him in $draftYear17.*" })
+            }
+            if ($specific.Count) { $specific[([int]$year % $specific.Count)] }
+            elseif (!$lifeFacts.Count -and !$draft17) { $extraLines[0] }
+        }
+        $firstFact=$lifeFacts | Select-Object -First 1
+        if ($schoolStory -and (!$firstFact -or $firstFact -like 'College baseball*')) { $schoolStory }
+        elseif ($firstFact) { $firstFact }
+    )
+    $careerYears=$bioExtras.careerContext[$id]
+    if ($careerYears -and $careerYears.ContainsKey([string]$year)) {
+        $careerLine=$careerYears[[string]$year]
+        if (!$bioLines.Count) { $bioLines+= $careerLine }
+        $script:profileText += ([Environment]::NewLine * 2) + $careerLine
+    }
+    if (!$bioLines.Count -and $bioExtras.origins -and $bioExtras.origins.ContainsKey($id)) {
+        $origin=$bioExtras.origins[$id]
+        if ([int]$origin[0] -le $limit) {
+            $bioLines+= "First major-league season  ·  $($profile[0]) played for the $($origin[1] -join ' and the ') in $($origin[0])."
+        }
+    }
+    $key206="$id|$year|$limit"
+    if ($script:profileKey206 -ne $key206) {
+        $script:profileOpen206=($script:density208 -eq 'Expanded')
+        $script:profileKey206=$key206
+    }
+    $stories206=@($bioLines | Where-Object { $_ -and $_ -ne $schoolStory } | Select-Object -Unique)
+    $collegeDescription.Text=if ($schoolStory) { $schoolStory.Substring('College to MLB'.Length).TrimStart() } else { '' }
+    $profileTitle110.Tag=@{
+        First=[string]($stories206 | Select-Object -First 1)
+        All=($stories206 -join [Environment]::NewLine)
+        School=[bool]$schoolStory
+        More=($stories206.Count -gt 1 -or ($stories206.Count -gt 0 -and $schoolStory))
+    }
+    Show-Profile206
+    $highlightKey=if ($script:mode -eq 'pitching' -or ($script:mode -ne 'batting' -and $defaults.ContainsKey("$year|$id"))) { "pitch/$id" } else { $id }
+    $warLine.Visible=$false
+    $warLine.Text=''
+    $warLine.Tag=$null
+    $warYear=$null
+    $warInfo=$null
+    $warEntry=$teamCareerArchive.GetEntry("war/$id")
+    if ($warEntry -and $history.GetEntry("careerwar/$id")) {
+        $warYears=$json.DeserializeObject((Read-Entry "careerwar/$id"))
+        $warYear=$warYears.Keys | Where-Object { [int]$_ -le $limit } | Sort-Object -Descending | Select-Object -First 1
+        if ($warYear) {
+            $warReader=[IO.StreamReader]::new($warEntry.Open())
+            try { $warInfo=$json.DeserializeObject($warReader.ReadToEnd()) } finally { $warReader.Dispose() }
+            $warMode=if ($script:mode -eq 'fielding') { 'fielding' } elseif ($highlightKey -like 'pitch/*') { 'pitching' } else { 'batting' }
+            $warCaption=if ($scope.Checked) { "Career through $year" } else { 'Full career' }
+            $peakValues=$warInfo[0][$warYear]
+            $warLine.Text=Format-WarLine $warMode $warYears[$warYear] $peakValues $warCaption
+            $warLine.Tag=$warLine.Text
+            $valueTitle110.Text=if ($scope.Checked) { "CAREER VALUE  ·  THROUGH $year" } else { 'CAREER VALUE  ·  FULL CAREER' }
+            $warLine.Visible=[bool]$warLine.Text
+            $peakTip=if ($warMode -eq 'pitching') { "Pitching bWAR $($peakValues[2])" } elseif ($warMode -eq 'fielding') { "dWAR $($peakValues[1])" } else { "bWAR $($peakValues[0])    dWAR $($peakValues[1])" }
+            $seasonTips.SetToolTip($warLine,"Best recorded seasons by unrounded WAR    $peakTip`n* Partial coverage. Historical seasons only. Batting bWAR already includes defense.")
+        }
+    }
+    $leagueSummary.Tag=$null
+    $leagueSummary.Text=''
+    $rankSummaryEntry=$summaryArchive.GetEntry($highlightKey)
+    if ($rankSummaryEntry) {
+        $reader=[IO.StreamReader]::new($rankSummaryEntry.Open())
+        try { $playerRanks=$json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+        $rankLines=$playerRanks[[string]$year]
+        if ($rankLines) {
+            $leagueSummary.Tag=@($rankLines)
+            $leagueSummary.Text="$year league ranks   " + ($rankLines -join '   ·   ')
+            $script:profileText += [Environment]::NewLine + $leagueSummary.Text
+        }
+    }
+    $leagueSummary.Visible=[bool]$leagueSummary.Text
+    $highlightEntry=$highlightArchive.GetEntry($highlightKey)
+    $seasonHighlight.Text=''
+    if ($highlightEntry) {
+        $reader=[IO.StreamReader]::new($highlightEntry.Open())
+        try { $line=$json.DeserializeObject($reader.ReadToEnd())[[string]$year] } finally { $reader.Dispose() }
+        if ($line) {
+            $seasonHighlight.Text=$line
+            if ($line -match '^New personal best in (hits|home runs|strikeouts|wins|RBI) \((\d+)\), up from (\d+) in (\d+)\.$') {
+                $seasonHighlight.Text="$($Matches[2]) $($Matches[1])   ·   Previous career high: $($Matches[3]) in $($Matches[4])"
+            }
+        }
+    }
+    $seasonHighlight.Visible=[bool]$seasonHighlight.Text
+    $traits += @(($bios[$id] -split '\s*\|\s*') | Where-Object { $_ -match '^(Bats|Throws) ' })
+    $rangeNumbers=@($seasonRecordMap.Keys)
+    $rangeRecord=Get-ReplayRecord $folder $rangeNumbers $recordView
+    if ($rangeRecord -gt 0 -and $rangeRecord * 1200 -le $script:replayBytes.Length) {
+        $positions=@('P','C','1B','2B','3B','SS','LF','CF','RF')
+        $offset=($rangeRecord-1)*1200+616
+        $rangeLabels=@(for ($j=0; $j -lt $positions.Count; $j++) {
+            $rating=$script:replayBytes[$offset+$j]
+            if ($rating -gt 0) { "$($positions[$j]) $rating" }
+        })
+        if ($rangeLabels.Count) {
+            $labels=@(foreach ($label in $rangeLabels) {
+                $abbr,$value=$label -split ' '
+                if ($abbr -eq $pos) { "$($positionNames[$pos]) ($value)" } else { "$abbr ($value)" }
+            })
+            $positionBadge.Text=$labels -join '   /   '
+            $positionBadge.Visible=$true
+            $positionBadge.Width=$positionBadge.PreferredWidth+22
+        }
+    }
+    $summary.Text = $traits -join '   ·   '
+    $summary.Height=$summary.Font.Height+12
+    $summary.Visible=($traits.Count -gt 0)
+    $highlightCaption.Text="$year  SEASON SNAPSHOT"
+    $highlightCaption.Visible=([bool]$seasonHighlight.Text -or [bool]$leagueSummary.Text)
+    $summary.Visible=$false
+    foreach ($row in @($physicalRow,$datesRow)) {
+        while ($row.Controls.Count) { $row.Controls[0].Dispose() }
+    }
+    $otherFacts=@(foreach ($vital in ($bios[$id] -split '\s*\|\s*')) {
+        if ($vital -match '^(Bats|Throws) (.+)$') {
+            $caption=$Matches[1]; $hand=$Matches[2]
+            $hands=@{R='Right';L='Left';B='Both';S='Switch'}
+            if ($hands.ContainsKey($hand)) { $hand=$hands[$hand] }
+            Add-Vital $physicalRow $caption $hand
+        } elseif ($vital -match '^Born (.+)$') {
+            Add-Vital $datesRow 'Born' (Format-BioDate $Matches[1])
+        } elseif ($vital -match '^\d+ ft') { Add-Vital $physicalRow 'Height' $vital }
+        elseif ($vital -match '^\d+ lb') { Add-Vital $physicalRow 'Weight' $vital }
+        elseif ($vital) { $vital }
+    })
+    foreach ($fact in ($info[0] -split '\s*\|\s*')) {
+        if ($fact -match '^MLB debut:\s*(.+)$') { Add-Vital $datesRow 'MLB debut' (Format-BioDate $Matches[1]) }
+    }
+    $physicalRow.Visible=$physicalRow.Controls.Count -gt 0
+    $datesRow.Visible=$datesRow.Controls.Count -gt 0
+    $facts.Text=$otherFacts -join '   ·   '
+    $facts.Visible=[bool]$facts.Text
+    $key14="$id|$year"
+    if ($script:honorKey14 -ne $key14) { $script:expanded14=($script:density208 -eq 'Expanded'); $script:honorKey14=$key14 }
+    $seasonHonor.Tag=$null
+    if ($seasonNames.Count) {
+        $prefix14="$year HONORS    "
+        $seasonHonor.Tag=@{
+            Short=$prefix14+(($seasonNames | Select-Object -First 3) -join '  ·  ')
+            Full=$prefix14+($seasonNames -join '  ·  ')
+            Extra=$seasonNames.Count-3
+        }
+    }
+    Show-SeasonAwards14
+    $hallYear=$null
+    $awardCounts = @{}
+    foreach ($ev in $events) {
+        if ([int]$ev[0] -gt $limit) { continue }
+        if ($ev[2] -eq 'Hall of Fame (Player)' -and (!$hallYear -or [int]$ev[0] -lt $hallYear)) { $hallYear=[int]$ev[0] }
+        if (!$showTitles213.Checked -and $ev[2] -notin @('Triple Crown','Pitching Triple Crown') -and $labels213.ContainsValue($ev[2])) { continue }
+        if ($ev[2] -eq 'Triple Crown (disputed)') { continue }
+        $awardCounts[[string]$ev[2]] += 1
+    }
+    $playerWinningClubs=@($championshipClubs[$id] | Where-Object { $_ })
+    $wonYears=@(foreach ($winningClub in $playerWinningClubs) {
+        $wonYear=[int]($winningClub.Split('|')[0])
+        if ([int]$wonYear -le $limit) { $wonYear }
+    })
+    if ($wonYears.Count) {
+        $awardCounts['World Series Winner']=$wonYears.Count
+        $winnerBadge=$awardControls['World Series Winner']
+        foreach ($part in @($winnerBadge.Panel,$winnerBadge.Icon,$winnerBadge.Caption)) {
+            $seasonTips.SetToolTip($part,($wonYears -join ', '))
+        }
+    }
+    $badgeCount=0
+    foreach ($code215 in $tiles215.Keys) {
+        $name215=$labels213[$code215]
+        $tile215=$tiles215[$code215]
+        $icon215=if ($art215.Checked) { $images215[$tile215] } else { $letters215[$code215] }
+        $awardControls[$name215].Icon.Image=$icon215
+        $seasonIcons[$name215].Image=$icon215
+    }
+    if ($ott215 -and $art215.Checked) { $seasonIcons['Home Run Leader'].Image=$images215[1] }
+    $honors.SuspendLayout()
+    foreach ($title in $awardControls.Keys) {
+        $badge=$awardControls[$title]
+        $badge.Panel.Visible=$awardCounts.ContainsKey($title)
+        if ($awardCounts.ContainsKey($title)) {
+            $badge.Caption.Text=if ($title -eq 'Hall of Fame (Player)') { "Hall of Fame · $hallYear" } else { "$($badge.Caption.Tag) ×$($awardCounts[$title])" }
+            $badgeYears=if ($title -eq 'World Series Winner') { $wonYears } else {
+                foreach ($awardEvent in $events) {
+                    if ($awardEvent[2] -eq $title -and [int]$awardEvent[0] -le $limit) { [int]$awardEvent[0] }
+                }
+            }
+            $historyTip="$title`n$(($badgeYears | Sort-Object -Unique) -join ', ')"
+            foreach ($badgeComponent in @($badge.Panel,$badge.Icon,$badge.Caption)) {
+                $seasonTips.SetToolTip($badgeComponent,$historyTip)
+            }
+            $badgeCount++
+        }
+    }
+    $period=if ($scope.Checked) { "Through $year" } else { 'Full career' }
+    $awardPeriod.Text=if ($badgeCount) { $period.ToUpperInvariant() } else { "$period · View honors ›" }
+    $awardPeriod.Visible=($awardCounts.Count -gt 0)
+    $honors.Visible=($awardCounts.Count -gt 0 -or $seasonNames.Count -gt 0)
+    $honors.ResumeLayout()
+    Show-NumberHistory $id $limit
+    $cardRows = $json.DeserializeObject((Read-Entry $entry))
+    $tipLeagues=@($(foreach ($tipRow in $cardRows) {
+        if ($tipRow[0] -eq $year -and $tipRow[2] -ne 'Total' -and $tipRow[3]) { [string]$tipRow[3] }
+    }) | Sort-Object -Unique)
+    $tipSeason=[string]$year
+    if ($tipLeagues.Count -eq 1) {
+        if ($tipLeagues[0] -eq 'AL') { $tipSeason+=' · American League' }
+        if ($tipLeagues[0] -eq 'NL') { $tipSeason+=' · National League' }
+    }
+    $replay.Visible = $replayMode -or $script:mode -eq 'fielding'
+    $showStory.Visible=$replayMode
+    $showStory.Enabled=$replay.Checked
+    $insightLine.Visible=$false
+    $insightLine.Text=''
+    $replayOnly.Visible=$replay.Visible
+    $replayOnly.Enabled=$replay.Checked
+    $script:boardAvailable15=$replay.Checked -and $replayMode
+    $live.Visible = $script:boardAvailable15
+    $replayTeam = $null
+    $stintStats = @{}
+    $headerClub = $null
+    $projectionRecords=@{}
+    if ($live.Visible) {
+        $sampleStrip.Visible=$false
+        $seasonTrack12.Visible=$false
+        $seasonTrack12.Tag=$null
+        $replayTitle.Visible=$true
+        $seasonTips.SetToolTip($replayTitle,'')
+        $replayTitle.Text = "$year Replay · Team stint unresolved"
+        $replayMinWidth = 0
+        foreach ($t in $replayTables.Values) { $t.Panel.Visible = $false }
+        $live.Height = $replayTitle.Height + $live.Padding.Vertical
+        $nums = @($seasonRecordMap.Keys)
+        $number = Get-ReplayRecord $folder $nums $recordView
+        $candidates = @($cardRows | Where-Object { $_[0] -eq $year -and ($displayTeams -contains $_[2] -or $_[2] -eq 'Total') })
+        if (!$number -and $seasonTeams.Count -gt 1) {
+            $played = @()
+            foreach ($clubCode in $seasonTeams) {
+                $clubName = $teamNames["$year|$clubCode"]
+                if (!$clubName) { continue }
+                $clubRecord = Get-ReplayRecord $folder $nums $clubName
+                if (!$clubRecord) { continue }
+                $clubRows = @($cardRows | Where-Object { $_[0] -eq $year -and $_[2] -eq $clubCode })
+                $verified = @(Find-ReplayLines $clubRecord $clubRows)
+                if ($verified.Count -ne 1) { continue }
+                $projectionRecords[$clubCode]=$clubRecord
+                $stintStats[$clubCode] = Get-ReplayStats $script:replayBytes $clubRecord $script:mode
+                if ($stintStats[$clubCode].G -gt 0) { $played += $clubCode }
+            }
+            if ($stintStats.Count) { $replayTitle.Text = "$year Replay · See team rows below" }
+            if ($played.Count -eq 1) {
+                $headerClub = $played[0]
+                $replayTeam = $headerClub
+            }
+        }
+        if ($number) {
+            $matching = @(Find-ReplayLines $number $candidates)
+            if ($matching.Count -eq 1) { $replayTeam = $matching[0][2] }
+            elseif ($candidates.Count -eq 1) { $replayTeam = $candidates[0][2] }
+            if ($null -ne $replayTeam) { $stintStats[$replayTeam] = Get-ReplayStats $script:replayBytes $number $script:mode }
+        }
+        if ($null -ne $replayTeam) {
+                $savedProjection=$stintStats[$replayTeam]
+                $projectionRecord=if ($number) { $number } else { $projectionRecords[$replayTeam] }
+                $teamGames=if ($replayTeam -ne 'Total') { Get-ProjectionGames $folder $projectionRecord $year $replayTeam }
+                $seasonGames=0
+                if ($teamGames) { $seasonGames=[int]$script:seasonByRecord[[int]$projectionRecord] }
+                $scheduleKnown=($seasonGames -gt 0)
+                if (!$scheduleKnown) { $seasonGames=[Math]::Max(162,[int]$teamGames) }
+                $projectionTip='Projection unavailable: check that the player has saved appearances and that the team roster accounts for its completed games.'
+                if ($teamGames -and $savedProjection.G -gt 0 -and $savedProjection.G -le $teamGames) {
+                    $projectionTip=if ($scheduleKnown) { "$teamGames of $seasonGames team games completed · APC schedule." } else { "$teamGames games saved · Schedule unavailable. Using a $seasonGames-game benchmark." }
+                    if ($script:mode -eq 'pitching') {
+                        $projectionTip+=" Projected appearances: $([Math]::Round([double]$seasonGames*$savedProjection.G/$teamGames)). Starts: $([Math]::Round([double]$seasonGames*$savedProjection.GS/$teamGames))."
+                    }
+                }
+                if ($replayTeam -ne 'Total' -and $projectionRecord -and $script:projectionNotes1932) {
+                    $projectionTip+=' '+$script:projectionNotes1932[[int]$projectionRecord]
+                }
+                if ($liveStats -and $number) { $stintStats[$replayTeam]=$liveStats }
+                $stats = $stintStats[$replayTeam]
+                if ($script:mode -eq 'batting') {
+                    $fields = 'BA OBP SLG OPS HR RBI R H AB 2B 3B BB SO SB CS'.Split()
+                } else {
+                    $fields = 'IP ER W L SV ERA BB SO Against WHIP H9 HR9 BB9 SO9'.Split()
+                }
+                if ($stats.G -eq 0) {
+                    $replayTitle.Text = "$year Replay · No games played yet."
+                } else {
+                    $replayTitle.Text = if ($headerClub) { "$year Replay · $($teamNames["$year|$headerClub"])" } else { "$year Replay" }
+                    if ($replayMode) {
+                        $replayTitle.Text += if ($heldStats -and $number) { ' · Last verified APC row' } elseif ($liveStats -and $number) { ' · Live APC card' } else { " · Saved season file · $script:readStatus" }
+                    }
+                }
+                $t = $replayTables[$script:mode]
+                $actualStats=@{}
+                $sameStint=@($cardRows | Where-Object { $_[0] -eq $year -and $_[2] -eq $replayTeam })
+                if ($sameStint.Count -eq 1) {
+                    $headers=$historicalColumns[$script:mode]
+                    for ($j=0;$j -lt $headers.Count;$j++) { $actualStats[$headers[$j]]=$sameStint[0][$j] }
+                }
+                $actualStats.Against=$actualStats.BAA
+                $t.RowLabels[1].Text=if (!$teamGames) { 'Projected' } elseif ($scheduleKnown) { "Projected $seasonGames" } else { "Est. $seasonGames" }
+                $t.RowLabels[3].Text="Actual $year"
+                $unit='AB'; $work=$stats.AB; $original=$actualStats.AB
+                if ($script:mode -eq 'pitching') {
+                    $unit='inning'; $work=Get-ComparisonOuts $stats.IP; $original=Get-ComparisonOuts $actualStats.IP
+                }
+                $storyStage=0
+                $sourceCaption=$replayTitle.Text
+                $stage=0
+                if ($teamGames -and $savedProjection.G -gt 0 -and $savedProjection.G -le $teamGames) {
+                    $volume=$savedProjection.AB
+                    $measure='AB'
+                    if ($unit -eq 'inning') { $volume=Get-ComparisonOuts $savedProjection.IP; $measure='IP' }
+                    $stage=0
+                    # Scale game thresholds only. Preserve minimum AB and pitching outs.
+                    $progress162=162.0*$teamGames/$seasonGames
+                    if ($progress162 -ge 10 -and $volume -ge 30) { $stage=1 }
+                    if ($progress162 -ge 30 -and $volume -ge 90) { $stage=2 }
+                    if ($progress162 -ge 120 -and $volume -ge 180) { $stage=3 }
+                    $sampleName=@('Small sample','Developing','Established','Late season')[$stage]
+                    $sampleParts[0].BackColor=(Get-ReplayColor19 (@('#EFF1F4','#FFF0CC','#DDECFB','#DAF1E5')[$stage]))
+                    $sampleDetail="$sourceCaption · Saved $($savedProjection[$measure]) $measure. Sample reflects season progress and individual workload. $projectionTip"
+                    $gameLabel=if ($scheduleKnown) { "$teamGames/$seasonGames" } else { "$teamGames G · Est." }
+                    $progressLabel15=if ($scheduleKnown) { '  ·  '+(100.0*$teamGames/$seasonGames).ToString('0.0',[cultureinfo]::InvariantCulture)+'%' } else { '' }
+                    Set-SampleText $sampleParts[0] "$year REPLAY  ·  $gameLabel$progressLabel15  ·  $sampleName" "$gameLabel · $sampleName" $sampleDetail
+                    $loadGap='—'
+                    $loadTarget=Get-ProjectedCount $measure $savedProjection $teamGames $seasonGames
+                    if ($original -gt 0 -and $null -ne $volume) {
+                        $loadGap=(100.0*$seasonGames*$volume/$teamGames/$original-100.0).ToString('+0.#;-0.#;0',[cultureinfo]::InvariantCulture)+'%'
+                    }
+                    Set-SampleText $sampleParts[1] "Projected workload · $loadTarget $measure ($loadGap)" "$loadTarget $measure ($loadGap)" "Projected vs actual $($actualStats[$measure]) $measure. $projectionTip"
+                    $eventKey='HR'; $rateScale=600; $rateName='HR per 600 AB'
+                    if ($measure -eq 'IP') { $eventKey='SO'; $rateScale=27; $rateName='K per 9 IP' }
+                    $currentRate=Get-EqualWorkRate $stats $eventKey $work $rateScale
+                    $historicRate=Get-EqualWorkRate $actualStats $eventKey $original $rateScale
+                    $detailLines=@("Replay vs actual at equal playing time · $sourceCaption")
+                    $eventList=if ($measure -eq 'IP') { 'SO','BB','ER','H','HR' } else { 'HR','H','RBI','R','BB','SO','SB' }
+                    foreach ($eventKey in $eventList) {
+                        $v1=Get-EqualWorkRate $stats $eventKey $work $rateScale
+                        $v2=Get-EqualWorkRate $actualStats $eventKey $original $rateScale
+                        $detailLines+="$eventKey   $v1 vs $v2"
+                    }
+                    Set-SampleText $sampleParts[2] "$rateName · $currentRate vs $historicRate actual" "$rateName · $currentRate vs $historicRate" ($detailLines -join [Environment]::NewLine)
+                    $replayTitle.Visible=$false
+                    $sampleStrip.Visible=$true
+                    $live.Height=$sampleStrip.Height+$live.Padding.Vertical
+                    Update-ReplayStripBounds $sampleStrip
+                    if ($scheduleKnown -and $seasonGames -gt 0 -and $teamGames -gt 0) {
+                        $seasonTrack12.Tag=[Math]::Min(1.0,([double]$teamGames/$seasonGames))
+                        $seasonTrack12.BackColor=[Drawing.Color]::FromArgb(145,164,182)
+                        $seasonFill12.BackColor=$sampleParts[0].ForeColor
+                        $seasonFill12.Width=[int]($seasonTrack12.ClientSize.Width*[double]$seasonTrack12.Tag)
+                        $seasonTrack12.Visible=$true
+                        $progressTip12="Team games played · $teamGames of $seasonGames"
+                        $seasonTips.SetToolTip($seasonTrack12,$progressTip12)
+                        $seasonTips.SetToolTip($seasonFill12,$progressTip12)
+                    }
+                    $storyStage=$stage
+                    if ($stage -gt 2) { $stage=2 }
+                } elseif ($stats.G) { $replayTitle.Text="$year Replay · Team projection unavailable" }
+                $seasonTips.SetToolTip($replayTitle,($sourceCaption+[Environment]::NewLine+$projectionTip))
+                $seasonTips.SetToolTip($t.RowLabels[0],$sourceCaption)
+                $seasonTips.SetToolTip($t.RowLabels[1],$projectionTip)
+                $seasonTips.SetToolTip($t.RowLabels[2],'Projected vs actual totals · Replay minus actual rates. Green favors the player. Red favors the historical line.')
+                $t.Panel.SuspendLayout()
+                try {
+                    for ($col=0; $col -lt $fields.Count; $col++) {
+                        $field=$fields[$col]
+                        if ($field -in 'BA','OBP','SLG','OPS','ERA','Against','WHIP','H9','HR9','BB9','SO9') {
+                            $rate=[string]$stats[$field]
+                            $t.Projected[$col].Text=if ($rate.Length) { $rate } else { '—' }
+                            $seasonTips.SetToolTip($t.Projected[$col],'Current replay rate carried forward unchanged.')
+                        } else {
+                            $t.Projected[$col].Text=Get-ProjectedCount $field $savedProjection $teamGames $seasonGames
+                            $seasonTips.SetToolTip($t.Projected[$col],$projectionTip)
+                        }
+                        $actual=$actualStats[$field]
+                        $t.Actual[$col].Text=if ([string]$actual -ne '') { [string]$actual } else { '—' }
+                        Set-ReplayVariance $t.Pace[$col] $field $t.Projected[$col].Text $stats[$field] $actual $work $original $unit $stage
+                        $value = [string]$stats[$field]
+                        $t.Values[$col].Text = if ($value.Length) { $value } else { '—' }
+                    }
+                    $t.Panel.Visible = $true
+                    $replayMinWidth = $t.Panel.MinimumSize.Width + $live.Padding.Horizontal
+                    $live.Height += $t.Panel.Height + 2
+                    if ($showStory.Checked) {
+                        try {
+                            $insightText=Get-ReplayNarrative $script:mode $stats $savedProjection $actualStats $teamGames $seasonGames $scheduleKnown $storyStage $work $original $year
+                            if ($insightText) {
+                                $insightLine.Text=$insightText
+                                $insightLine.Visible=$true
+                                $seasonTips.SetToolTip($insightLine,($insightText+[Environment]::NewLine+$sourceCaption+[Environment]::NewLine+$projectionTip))
+                            }
+                        } catch { Write-Warning ("Replay insight unavailable - "+$_.Exception.Message) }
+                    }
+                } finally { $t.Panel.ResumeLayout() }
+                Resize-ReplayBoard12
+        }
+    }
+    $fieldRows = @{}
+    if ($script:mode -in 'fielding','batting','pitching') {
+        $cardRows=@(Get-DisplayRows $cardRows ($script:mode -eq 'fielding'))
+    }
+    $lastField = @{}
+    if ($script:mode -eq 'fielding' -and $replay.Checked) {
+        $numbers = @($seasonRecordMap.Keys)
+        foreach ($club in $displayTeams) {
+            $clubName = $teamNames["$year|$club"]
+            if (!$clubName) { continue }
+            $number = Get-ReplayRecord $folder $numbers $clubName
+            if (!$number -or ($numbers.Count -eq 1 -and $seasonTeams.Count -gt 1 -and $displayTeams.Count -gt 1)) { continue }
+            $fieldRows[$club] = @{}
+            foreach ($r in (Get-FieldingRows $club $number $outsFile)) {
+                $fieldRows[$club][$r.Pos] = $r
+            }
+        }
+        foreach ($line in $cardRows) { if ($line[0] -eq $year) { $lastField[$line[2]] = $line } }
+    }
+    $age = $null
+    foreach ($seasonRow in $cardRows) {
+        if ($seasonRow[0] -eq $year -and $null -ne $seasonRow[1]) { $age = $seasonRow[1]; break }
+    }
+    if ($null -eq $age) {
+        foreach ($alternate in @($id,"pitch/$id","field/$id")) {
+            if (!$history.GetEntry($alternate) -or $alternate -eq $entry) { continue }
+            foreach ($seasonRow in $json.DeserializeObject((Read-Entry $alternate))) {
+                if ($seasonRow[0] -eq $year -and $null -ne $seasonRow[1]) { $age = $seasonRow[1]; break }
+            }
+            if ($null -ne $age) { break }
+        }
+    }
+    $ageLabel = if ($null -ne $age) { "Age $age" } else { "Age unknown" }
+    $status.AutoEllipsis = $true
+    $nickChip.Visible=$false
+    $script:nickPlayerId=$id
+    $nickChip.Text=''
+    $status.Text = $player
+    $nickTip=''
+    if ($showNick.Checked) {
+        $nl14=[Environment]::NewLine
+        $nickList=$script:nickDb[$id]
+        if ($script:nickOverrides.ContainsKey($id)) { $nickList=$script:nickOverrides[$id] }
+        $seen14=@(Convert-NameKey $player)
+        foreach ($part14 in ($player -split '\s+')) { $seen14+=(Convert-NameKey $part14) }
+        $activeNames=@(foreach ($nick14 in $nickList) {
+            if (!$nick14) { continue }
+            $nk14=Convert-NameKey $nick14
+            if ($nk14 -and $seen14 -notcontains $nk14) { $seen14+=$nk14; $nick14 }
+        })
+        $script:profileText+=$nl14+$nl14+"Player ID: $id"
+        if ($activeNames.Count) {
+            $nickChip.BackColor=$status.BackColor
+            $nickChip.ForeColor=$status.ForeColor
+            $nickChip.Text=('{0}{1}{2}' -f [char]0x201C,$activeNames[0],[char]0x201D)
+            $nickTip='Career nicknames'+$nl14+($activeNames -join $nl14)
+            $script:profileText+=$nl14+$nickTip
+        }
+    }
+    $seasonTips.SetToolTip($nickChip,$nickTip)
+    $seasonTips.SetToolTip($status,$nickTip)
+    $seasonAwards.BackColor=$status.BackColor
+    $script:seasonIconCount=0
+    $champTeams=if ($replayTeam -and $replayTeam -ne 'Total') { $replayTeam } else { $displayTeams }
+    $champTitles=@(foreach ($club in $champTeams) {
+        $clubKey="$year|$club"
+        if ($playerWinningClubs -contains $clubKey) { $seriesWinners[$clubKey] }
+    })
+    foreach ($awardName in $seasonIcons.Keys) {
+        $imageBox=$seasonIcons[$awardName]
+        $earned=if ($awardName -eq 'Hall of Fame (Player)') { [bool]$hallYear } elseif ($awardName -eq 'World Series champion') { $champTitles.Count -gt 0 } else { $seasonNames -contains $awardName }
+        $imageBox.Visible=$earned
+        if ($earned) {
+            $script:seasonIconCount++
+            $imageBox.AccessibleName=if ($awardName -eq 'Hall of Fame (Player)') { "Baseball Hall of Fame · Class of $hallYear" } elseif ($awardName -eq 'World Series champion') { "$year $($champTitles -join ' / ')" } else { "$year $awardName" }
+            $awardTip=if ($awardName -eq 'Hall of Fame (Player)') { "Baseball Hall of Fame`nClass of $hallYear" }
+                elseif ($awardName -eq 'World Series champion') { "World Series Champion`n$year · $($champTeams -join ' / ')" }
+                elseif ($awardName -in 'World Series MVP','Babe Ruth Award','All-Star Game MVP','Roberto Clemente Award') { "$awardName`n$year" }
+                else { "$awardName`n$tipSeason" }
+            if ($titleTips213.ContainsKey($awardName)) { $awardTip=$awardName+[Environment]::NewLine+$titleTips213[$awardName] }
+            $seasonTips.SetToolTip($imageBox,$awardTip)
+        }
+    }
+    Place-SeasonAwards
+    $numberLabel.Tag = $null
+    $labels = @(foreach ($code in $displayTeams) {
+        $teamKey = "$year|$code"
+        $teamLabel = if ($teamNames.ContainsKey($teamKey)) { $teamNames[$teamKey] } else { $code }
+        if ($historical -and $historical.ContainsKey($code)) {
+            $numbers = '#' + ($historical[$code] -join ' / #')
+            if ($displayTeams.Count -eq 1 -and $historical[$code].Count -eq 1) { $numberLabel.Tag = [string]$historical[$code][0] }
+            else { $teamLabel += " $numbers" }
+        }
+        $teamLabel
+    })
+    if (!$numberLabel.Tag -and $script:cardJersey) { $numberLabel.Tag = [string]$script:cardJersey }
+    $ageChip.Text=$ageLabel
+    $bio.Text = "$year   $($labels -join ' / ')"
+    $seasonTips.SetToolTip($bio,$bio.Text)
+    Set-Identity199
+    $numberLabel.Visible = [bool]$numberLabel.Tag
+    $script:jerseyFill = [Drawing.Color]$live.Tag
+    $gap = [Math]::Abs($script:jerseyFill.GetBrightness() - $status.BackColor.GetBrightness())
+    if ($year -eq 1986 -and $displayTeams -contains 'HOU') {
+        $script:jerseyFill = [Drawing.Color]::FromArgb(12,35,64)
+    } elseif ($gap -lt 0.22) {
+        $script:jerseyFill = if ($status.BackColor.GetBrightness() -gt 0.5) { [Drawing.Color]::FromArgb(21,35,50) } else { [Drawing.Color]::WhiteSmoke }
+    }
+    $channels = @(foreach ($v in @($script:jerseyFill.R,$script:jerseyFill.G,$script:jerseyFill.B)) {
+        $c = $v / 255.0
+        if ($c -le 0.04045) { $c / 12.92 } else { [Math]::Pow(($c + 0.055) / 1.055, 2.4) }
+    })
+    $lum = 0.2126*$channels[0] + 0.7152*$channels[1] + 0.0722*$channels[2]
+    $numberLabel.ForeColor = if ($lum -gt 0.179) { [Drawing.Color]::Black } else { [Drawing.Color]::White }
+    $numberLabel.BackColor = [Drawing.Color]::Transparent
+    $numberLabel.Invalidate()
+    $identityBar.Visible = $true
+
+    $activeRow = -1
+    $byTeam.Visible=$script:mode -in 'batting','pitching','fielding'
+    if ($byTeam.Visible -and $byTeam.Checked) {
+        $replayOnly.Visible=$false
+        $grid.Columns.Clear()
+        $reader=[IO.StreamReader]::new($teamCareerArchive.GetEntry("$($script:mode)-cols").Open())
+        try { $teamColumns=$reader.ReadToEnd().Split('|') } finally { $reader.Dispose() }
+        foreach ($col in $teamColumns) {
+            [void]$grid.Columns.Add($col,$col)
+            $grid.Columns[$col].SortMode='NotSortable'
+        }
+        $grid.Columns['Team'].DefaultCellStyle.Alignment='MiddleLeft'
+        if ($script:mode -eq 'pitching') { $grid.Columns['FIP'].DisplayIndex=$grid.Columns['ERA'].DisplayIndex+1
+        $grid.Columns['FIP'].ToolTipText='Fielding Independent Pitching. Lower is better. Career FIP weights seasons by innings pitched.' }
+        $warDisplay=3
+        foreach ($metric in 'bWAR','dWAR') {
+            if ($grid.Columns.Contains($metric)) {
+                $grid.Columns[$metric].DisplayIndex=$warDisplay
+                $grid.Columns[$metric].ToolTipText='Historical WAR with this team through the selected cutoff. * indicates partial coverage.'
+                $warDisplay++
+            }
+        }
+        $teamEntry=$teamCareerArchive.GetEntry($entry)
+        if ($teamEntry) {
+            $reader=[IO.StreamReader]::new($teamEntry.Open())
+            try { $groups=$json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+            foreach ($teamGroup in $groups) {
+                $lastYear=$teamGroup.Keys | Where-Object { [int]$_ -le $limit } | Sort-Object -Descending | Select-Object -First 1
+                if ($lastYear) { [void]$grid.Rows.Add([object[]]$teamGroup[$lastYear]) }
+            }
+            if ($warInfo) { Set-ClubWar $grid $script:mode $warInfo[1] $limit }
+        }
+    } elseif ($script:mode -eq 'postseason') {
+        $grid.Columns.Clear()
+        $summary.Visible=$true
+        $summary.Text="Historical postseason $($script:discipline.ToLower()) by series"
+        $reader=[IO.StreamReader]::new($post.GetEntry("$script:discipline-cols").Open())
+        try { $cols=$reader.ReadToEnd().Split('|') } finally { $reader.Dispose() }
+        foreach ($col in $cols) {
+            [void]$grid.Columns.Add($col,$col)
+            $grid.Columns[$col].SortMode='NotSortable'
+        }
+        foreach ($col in 'Season','Team','Round') { $grid.Columns[$col].DefaultCellStyle.Alignment='MiddleLeft' }
+        [void]$grid.Columns.Add('Awards','Awards')
+        # Append to preserve all existing positional row and subtotal fields.
+        [void]$grid.Columns.Add('Opp','Opp')
+        $oppCol212=$grid.Columns['Opp']
+        $oppCol212.SortMode='NotSortable'
+        $oppCol212.DefaultCellStyle.Alignment='MiddleLeft'
+        $oppCol212.ToolTipText='Series opponent. Hover over a team code for the historical team name.'
+        $oppCol212.DisplayIndex=$grid.Columns['Team'].DisplayIndex+1
+        $awardCol=$grid.Columns['Awards']
+        $awardCol.DefaultCellStyle.Alignment='MiddleLeft'
+        $awardCol.ToolTipText='Series MVPs appear on their round. Other postseason honors appear once on the last listed series for that year. Hover for details.'
+        if ($grid.Columns.Contains('FIP')) {
+            $grid.Columns['FIP'].ToolTipText='Fielding Independent Pitching. Totals include events from appearances with no outs. A rate requires at least one out.'
+        }
+        $entryPost=$post.GetEntry("$script:discipline/$id")
+        if ($entryPost) {
+            $reader=[IO.StreamReader]::new($entryPost.Open())
+            try { $series=$json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+            $lastSeason=$null
+            $postLabels=@{
+                'World Series MVP'='WS MVP'
+                'ALCS MVP'='ALCS MVP'
+                'NLCS MVP'='NLCS MVP'
+                'Babe Ruth Award'='Babe Ruth Award'
+                'This Year in Baseball Postseason Moment of the Year'='TYIB Moment'
+                'This Year in Baseball Postseason MVP'='TYIB PS MVP'
+                'This Year in Baseball Best Major Leaguer - Postseason'='TYIB PS Player'
+            }
+            $mvpRounds=@{'World Series MVP'='WS'; 'ALCS MVP'='ALCS'; 'NLCS MVP'='NLCS'}
+            $postHonors=@{}
+            foreach ($ev in $events) {
+                $titlePS=[string]$ev[2]
+                if (!$postLabels.ContainsKey($titlePS) -or [int]$ev[0] -gt $limit) { continue }
+                $clubsPS=([string]$ev[1]) -split '\s*,\s*'
+                $targetPS=$null
+                foreach ($psLine in $series[0]) {
+                    if ($psLine[0] -ne $ev[0] -or $psLine[2] -notin $clubsPS) { continue }
+                    if ($mvpRounds.ContainsKey($titlePS) -and $psLine[1] -ne $mvpRounds[$titlePS]) { continue }
+                    $targetPS="$($psLine[0])|$($psLine[1])|$($psLine[2])"
+                }
+                if ($targetPS -and $titlePS -notin $postHonors[$targetPS]) {
+                    $postHonors[$targetPS]=@($postHonors[$targetPS] | Where-Object { $_ })+@($titlePS)
+                }
+            }
+            if ($postHonors.Count) { $awardCol.DisplayIndex=5 }
+            foreach ($line in $series[0]) {
+                if ([int]$line[0] -gt $limit) { continue }
+                $lastSeason=[string]$line[0]
+                $index=$grid.Rows.Add([object[]]$line)
+                $keyPS="$($line[0])|$($line[1])|$($line[2])"
+                if ($opponents212.ContainsKey($keyPS)) {
+                    $rival212=$opponents212[$keyPS]
+                    $opponentCell212=$grid.Rows[$index].Cells['Opp']
+                    $opponentCell212.Value=$rival212
+                    $opponentCell212.ToolTipText=$teamNames["$($line[0])|$rival212"]
+                }
+                if ($postHonors.ContainsKey($keyPS)) {
+                    $awardCell=$grid.Rows[$index].Cells['Awards']
+                    $awardCell.Value=(@(foreach ($labelPS in $postHonors[$keyPS]) { $postLabels[$labelPS] }) -join ', ')
+                    $awardCell.ToolTipText=(@(foreach ($labelPS in $postHonors[$keyPS]) {
+                        if ($mvpRounds.ContainsKey($labelPS)) { "$($line[0]) $labelPS" }
+                        else { "$($line[0]) postseason - $labelPS" }
+                    }) -join [Environment]::NewLine)
+                    $awardCell.Style.Font=$script:statBoldFont
+                }
+                $clubSeason="$($line[0])|$($line[2])"
+                if ($line[1] -in 'WS','NWS' -and $playerWinningClubs -contains $clubSeason) {
+                    $roundCell=$grid.Rows[$index].Cells['Round']
+                    $roundCell.Tag='WorldSeriesChampion'
+                    $roundCell.Style.Padding=[Windows.Forms.Padding]::new(4,4,($script:statBodyFont.Height+4),4)
+                    $roundCell.ToolTipText="$($line[0]) $($seriesWinners[$clubSeason])"
+                }
+                if ([int]$line[0] -eq $year) { $grid.Rows[$index].DefaultCellStyle.BackColor=$script:theme19.Current }
+            }
+            if ($lastSeason) {
+                foreach ($subtotal in $series[2][$lastSeason]) {
+                    $index=$grid.Rows.Add([object[]]$subtotal)
+                    $grid.Rows[$index].DefaultCellStyle.BackColor=$script:theme19.Subtotal
+                }
+                $index=$grid.Rows.Add([object[]]($series[1][$lastSeason]))
+                $grid.Rows[$index].DefaultCellStyle.Font=$script:statBoldFont
+                $grid.Rows[$index].DefaultCellStyle.BackColor=$script:theme19.Career
+                if ($grid.Columns.Contains('FIP')) {
+                    foreach ($pr196 in $grid.Rows) {
+                        if ($pr196.Cells['Season'].Value -eq 'Career') {
+                            $pr196.Cells['FIP'].ToolTipText='Includes home runs, walks, hit batters and strikeouts even when no outs were recorded. Uses season-specific constants.'
+                        } elseif ([string]$pr196.Cells['IP'].Value -eq '0.0') {
+                            $pr196.Cells['FIP'].ToolTipText='No outs recorded. FIP is undefined here. Events still count toward round and career FIP.'
+                        }
+                    }
+                }
+            }
+        }
+        if (!$grid.Rows.Count) { $summary.Text="No recorded postseason $($script:discipline.ToLower()) in the selected years." }
+    } elseif ($script:mode -eq 'award voting') {
+        $summary.Visible=$true
+        $summary.Text='Historical award voting   ·   Point share is points earned divided by the maximum possible.'
+        $grid.Columns.Clear()
+        foreach ($col in 'Season','League','Award','Finish','Points','Max points','First-place votes','Point share') {
+            [void]$grid.Columns.Add($col,$col)
+            $grid.Columns[$col].SortMode='NotSortable'
+        }
+        $grid.Columns['Award'].DefaultCellStyle.Alignment='MiddleLeft'
+        $voteEntry=$voteArchive.GetEntry($id)
+        if ($voteEntry) {
+            $reader=[IO.StreamReader]::new($voteEntry.Open())
+            try { $ballotRows=$json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+            foreach ($ballotRow in $ballotRows) {
+                if ([int]$ballotRow[0] -gt $limit) { continue }
+                $rowIndex=$grid.Rows.Add([object[]]$ballotRow)
+                if ([int]$ballotRow[0] -eq $year) {
+                    $grid.Rows[$rowIndex].DefaultCellStyle.BackColor=$script:theme19.Current
+                }
+            }
+        }
+        if (!$grid.Rows.Count) { $summary.Text='No recorded award votes for this player in the selected years.' }
+    } elseif ($script:mode -eq 'honors') {
+        $summary.Visible = $true
+        $range = if ($scope.Checked) { "Through $year" } else { 'Full career' }
+        $summary.Text = "$range    ·    $($info[2])"
+        $grid.Columns.Clear()
+        foreach ($col in 'Season','Season team(s)','Honor','Result') {
+            [void]$grid.Columns.Add($col,$col)
+            $grid.Columns[$col].SortMode = 'NotSortable'
+            $grid.Columns[$col].DefaultCellStyle.Alignment = 'MiddleLeft'
+        }
+        foreach ($ev in $events) {
+            if ($ev[0] -gt $limit) { continue }
+            $i = $grid.Rows.Add([object[]]@($ev[0],$ev[1],$ev[2],$ev[3]))
+            if ($ev[0] -eq $year) { $grid.Rows[$i].DefaultCellStyle.BackColor = $script:theme19.Current }
+        }
+        foreach ($wonYear in $wonYears) { [void]$grid.Rows.Add([object[]]@([int]$wonYear,'','World Series Winner','')) }
+        if ($grid.Rows.Count -gt 1) {
+            $grid.Sort($grid.Columns['Season'],[ComponentModel.ListSortDirection]::Descending)
+        }
+        if (!$grid.Rows.Count) { [void]$grid.Rows.Add([object[]]@('','','No recorded honors in this range','')) }
+    } elseif ($script:mode -eq 'transactions') {
+        $summary.Visible = $true
+        $summary.Text = 'Historical MLB transactions  ·  Retrosheet archive, 1873–Feb 2022'
+        $grid.Columns.Clear()
+        foreach ($col in 'Date','Transaction','From','To','Details') {
+            [void]$grid.Columns.Add($col,$col)
+            $grid.Columns[$col].SortMode = 'NotSortable'
+            $grid.Columns[$col].DefaultCellStyle.Alignment = 'MiddleLeft'
+        }
+        $grid.Columns['Details'].DefaultCellStyle.WrapMode = 'True'
+        $grid.Columns['Details'].HeaderText = 'Details / other players in deal'
+        $tx = $txArchive.GetEntry($id)
+        $script:moves210=[Collections.ArrayList]::new()
+        $script:cut210=$limit
+        $script:year210=$year
+        if ($tx) {
+            $reader = [IO.StreamReader]::new($tx.Open())
+            try { $moves = $json.DeserializeObject($reader.ReadToEnd()) } finally { $reader.Dispose() }
+            foreach ($move in $moves) {
+                if ($move[0] -gt $limit) { continue }
+                [void]$script:moves210.Add($move)
+                $notes = @(if ($move[5]) { $move[5] })
+                if ($move.Length -gt 6) {
+                    foreach ($peer in $move[6]) {
+                        if ($peer[0] -le $limit) {
+                            $notes += $peer[1]
+                        } elseif ('Additional trade details pending' -notin $notes) {
+                            $notes += 'Additional trade details pending'
+                        }
+                    }
+                }
+                $i = $grid.Rows.Add([object[]]@($move[1],$move[2],$move[3],$move[4],($notes -join [Environment]::NewLine)))
+                if ($move[0] -eq $year) { $grid.Rows[$i].DefaultCellStyle.BackColor = $script:theme19.Current }
+            }
+        }
+        if (!$grid.Rows.Count) { [void]$grid.Rows.Add([object[]]@('','No archived moves in this range','','','')) }
+    } elseif ($script:mode -eq 'milestones') {
+        $summary.Text = "Milestones · Regular season · Lahman and Retrosheet (see Retrosheet-credit.txt)"
+        $summary.Visible = $true
+        Show-Milestones $id $limit $year
+    } else {
+        [void]$grid.Columns.Add('Awards','Awards')
+        $grid.Columns['Awards'].SortMode = 'NotSortable'
+        $grid.Columns['Team'].DefaultCellStyle.Alignment='MiddleLeft'
+        $grid.Columns['Team'].HeaderCell.Style.Alignment='MiddleLeft'
+        $grid.Columns['Awards'].DefaultCellStyle.Alignment = 'MiddleLeft'
+        $rankGroups = @{}
+        if ($script:mode -in 'batting','pitching') {
+            foreach ($line in $cardRows) {
+                if ($line[0] -eq 'Career' -or $line[2] -eq 'Total' -or !$line[3]) { continue }
+                $groupKey = [string]$line[0] + '|' + $line[3]
+                if (!$rankGroups.ContainsKey($groupKey)) { $rankGroups[$groupKey] = [Collections.ArrayList]::new() }
+                [void]$rankGroups[$groupKey].Add($line)
+            }
+        }
+        $marked = @{}
+        $combined = @{}
+        foreach ($line in $cardRows) { if ($line[2] -eq 'Total') { $combined[[string]$line[0]] = $true } }
+        foreach ($row in $cardRows) {
+            if ($scope.Checked -and ($row[0] -eq 'Career' -or [int]$row[0] -gt [int]$year)) { continue }
+            $i = $grid.Rows.Add([object[]]$row)
+            if ($script:mode -eq 'batting' -and $row[0] -ne 'Career' -and $row[2] -ne 'Total' -and
+                $null -eq $row[17] -and $null -eq $row[24] -and $null -ne $row[5] -and
+                $null -ne $row[7] -and $null -ne $row[14] -and $null -ne $row[22]) {
+                $den=[double]$row[5]+$row[14]+$row[22]
+                if ($den -gt 0) {
+                    $rate=([double]$row[7]+$row[14]+$row[22])/$den
+                    $values=@{OBP=$rate}
+                    if ($null -eq $row[19] -and $row[5] -gt 0 -and $null -ne $row[20]) {
+                        $values.OPS=$rate+[double]$row[20]/$row[5]
+                    }
+                    foreach ($column in $values.Keys) {
+                        $cell=$grid.Rows[$i].Cells[$column]
+                        $cell.Value=$values[$column].ToString('.000',[Globalization.CultureInfo]::InvariantCulture)+'*'
+                        $cell.ToolTipText='Sacrifice flies are unavailable for this stint and are omitted from the OBP denominator.'
+                    }
+                }
+            }
+            $season = [string]$row[0]
+            if ($rankGroups.Count -and $season -ne 'Career') { Set-LeagueRanks $grid.Rows[$i] $row $rankGroups $script:mode }
+            if ($season -ne 'Career' -and $script:mode -in 'batting','pitching') {
+                foreach ($metric196 in 'bWAR','dWAR') {
+                    if (!$grid.Columns.Contains($metric196)) { continue }
+                    $cell196=$grid.Rows[$i].Cells[$metric196]
+                    if (![string]::IsNullOrWhiteSpace([string]$cell196.Value)) { continue }
+                    $key196="$($script:mode.ToLowerInvariant())|$id|$season|$($row[2])|$metric196"
+                    $hint196=$script:warHints196[$key196]
+                    if ($hint196) { $cell196.ToolTipText=$hint196 }
+                    else { $cell196.ToolTipText='No verified value for this historical row. A blank does not count as zero.' }
+                }
+            }
+            if (!$marked.ContainsKey($season) -and (!$combined.ContainsKey($season) -or $row[2] -eq 'Total')) {
+                $marked[$season] = $true
+                $tags = @(foreach ($ev in $events) { if ([string]$ev[0] -eq $season -and $ev[4]) { $ev[4] } })
+                $cell = $grid.Rows[$i].Cells['Awards']
+                $cell.Value = $tags -join ', '
+                $cell.ToolTipText = (@(foreach ($ev in $events) { if ([string]$ev[0] -eq $season) { $ev[2] } }) -join ', ')
+            }
+            if ($row[0] -eq $year) {
+                $grid.Rows[$i].DefaultCellStyle.BackColor = $script:theme19.Current
+
+                if ($fieldRows.ContainsKey($row[2])) {
+                    $pending = $fieldRows[$row[2]]
+                    if ($pending.ContainsKey($row[4])) {
+                        Add-FieldingRow $pending[$row[4]]
+                        $pending.Remove($row[4])
+                    }
+                    if ([object]::ReferenceEquals($row,$lastField[$row[2]])) {
+                        foreach ($pos in ($pending.Keys | Sort-Object)) { Add-FieldingRow $pending[$pos] }
+                    }
+                }
+                if ($stintStats.ContainsKey([string]$row[2])) {
+                    $rowStats = $stintStats[$row[2]]
+                    $idx = $grid.Rows.Add()
+                    $rr = $grid.Rows[$idx]
+                    $rr.Cells['Season'].Value = 'Replay'
+                    $rr.Cells['Team'].Value = $row[2]
+                    if ($script:mode -eq 'pitching') {
+                        $rr.Cells['BAA'].Value=$rowStats.Against
+                        if ($rowStats.BF -gt 0) {
+                            foreach ($pair in @{'K%'='SO';'BB%'='BB'}.GetEnumerator()) {
+                                if ($null -ne $rowStats[$pair.Value]) {
+                                    $rr.Cells[$pair.Key].Value=('{0:F1}%' -f (100.0*$rowStats[$pair.Value]/$rowStats.BF))
+                                }
+                            }
+                        }
+                    }
+                    foreach ($stat in $rowStats.Keys) {
+                        if ($grid.Columns.Contains($stat)) { $rr.Cells[$stat].Value = $rowStats[$stat] }
+                    }
+                    $rr.DefaultCellStyle.BackColor = $script:theme19.Replay
+                }
+                if ($replayOnly.Checked -and $replay.Checked) {
+                    # Every replay row added after this season row belongs to its team stint.
+                    for ($j=$i+1; $j -lt $grid.Rows.Count; $j++) {
+                        $replayLine=$grid.Rows[$j]
+                        foreach ($col in 'Season','Age','Team','Lg') {
+                            $replayLine.Cells[$col].Value=$grid.Rows[$i].Cells[$col].Value
+                        }
+                    }
+                    $grid.Rows.RemoveAt($i)
+                }
+                if ($activeRow -lt 0 -and $grid.Rows.Count -gt $i) { $activeRow=$i }
+            }
+            $clubSeason="$($row[0])|$($row[2])"
+            $historicalRowVisible=!($row[0] -eq $year -and $replayOnly.Checked -and $replay.Checked)
+            if ($historicalRowVisible -and $playerWinningClubs -contains $clubSeason) {
+                $clubCell=$grid.Rows[$i].Cells['Team']
+                $clubCell.Tag='WorldSeriesChampion'
+                $clubCell.Style.Padding=[Windows.Forms.Padding]::new(4,4,($script:statBodyFont.Height+4),4)
+                $clubCell.ToolTipText="$($row[0]) $($seriesWinners[$clubSeason])"
+            }
+            if ($row[2] -eq 'Total' -and !($row[0] -eq $year -and $replayOnly.Checked -and $replay.Checked)) {
+                $grid.Rows[$i].DefaultCellStyle.BackColor=if ($row[0] -eq $year) {
+                    $script:theme19.SplitYear
+                } else { $script:theme19.Split }
+            }
+        }
+        if ($scope.Checked) {
+            $cutoffs = $json.DeserializeObject((Read-Entry "cut/$entry"))
+            $latest = $cutoffs.Keys | Where-Object { [int]$_ -le [int]$year } | Sort-Object -Descending | Select-Object -First 1
+            if ($latest) {
+                foreach ($row in @(Get-DisplayRows $cutoffs[$latest] ($script:mode -eq 'fielding'))) { [void]$grid.Rows.Add([object[]]$row) }
+            } else { $status.Text += '    |    No records through this season' }
+        }
+        if ($script:mode -eq 'fielding') {
+            $showCatcher=$false
+            $stints194=@{}
+            foreach ($fieldRow in $grid.Rows) {
+                $sy=[string]$fieldRow.Cells['Season'].Value
+                $club=[string]$fieldRow.Cells['Team'].Value
+                $pos=[string]$fieldRow.Cells['Pos'].Value
+                $lg=[string]$fieldRow.Cells['Lg'].Value
+                $isReplay=$fieldRow.DefaultCellStyle.BackColor -eq $script:theme19.Replay
+                if ($isReplay -and $sy -eq 'Replay') {
+                    $sy=[string]$year
+                    $leagueRow=@($cardRows | Where-Object { $_[0] -eq $year -and $_[2] -eq $club } | Select-Object -First 1)
+                    if ($leagueRow.Count) { $lg=[string]$leagueRow[0][3] }
+                }
+                $fieldRow.Cells['Lg Fld%'].Value=$fieldExtras['rates']["$sy|$lg|$pos"]
+                if ($pos -eq 'C' -and !$isReplay) {
+                    $records=@(foreach ($rec in $fieldExtras['catchers'][$id]) {
+                        if (($sy -eq 'Career' -and $rec[0] -le $limit) -or ($sy -eq [string]$rec[0] -and ($club -eq 'Total' -or $club -eq $rec[1]))) { ,$rec }
+                    })
+                    # Grid rows are still in source order here, before interactive sorting.
+                    if ($sy -ne 'Career' -and $club -ne 'Total' -and $records.Count -gt 1) {
+                        $key194="$sy|$club"
+                        $ordinal194=[int]$stints194[$key194]
+                        $stints194[$key194]=$ordinal194+1
+                        if ($ordinal194 -lt $records.Count) {
+                            $records=,($records[$ordinal194])
+                        } else { $records=@() }
+                    }
+                    Set-CatcherTotals $fieldRow $records
+                }
+                if ($fieldRow.Cells['Pos'].Value -eq 'C') { $showCatcher=$true }
+            }
+            foreach ($col in 'PB','SB','CS','CS%') { $grid.Columns[$col].Visible=$showCatcher }
+            $grid.Columns['SB'].ToolTipText='Stolen bases allowed as catcher'
+            $grid.Columns['CS'].ToolTipText='Runners caught stealing'
+            $grid.Columns['CS%'].ToolTipText='Runners caught stealing per 100 attempts'
+        }
+        if ($script:mode -eq 'batting' -and $id -eq 'tayloci99' -and $limit -ge 1912) {
+            $summary.Text='1912 West Baden source conflict: 0 hits and 1 HR. Batting totals include the disputed line.'
+            $summary.Visible=$true
+        }
+        $allStarYears=@{}
+        foreach ($eventRow in $events) {
+            if ($eventRow[2] -eq 'All-Star') { $allStarYears[[string]$eventRow[0]]=$true }
+        }
+        foreach ($statRow in $grid.Rows) {
+            $yearCell=$statRow.Cells['Season']
+            $displayYear=[string]$yearCell.Value
+            if ($allStarYears.ContainsKey($displayYear)) {
+                $yearCell.Value="$displayYear ★"
+                $yearCell.ToolTipText="$displayYear All-Star selection"
+            }
+        }
+        if ($warYear -and $script:mode -in 'batting','pitching','fielding') {
+            Set-CareerWar $grid $script:mode $warYears[$warYear]
+        }
+        foreach ($total in $grid.Rows) {
+        if ($total.Cells[0].Value -ne 'Career') { continue }
+        $total.DefaultCellStyle.Font = $script:statBoldFont
+        $total.DefaultCellStyle.BackColor = $script:theme19.Career
+        }
+    }
+    if ($script:mode -in 'batting','pitching','fielding','postseason') {
+        $focusRow=if ($activeRow -ge 0 -and $activeRow -lt $grid.Rows.Count) { $grid.Rows[$activeRow] }
+        Initialize-StatRows $year
+        Initialize-StatLayout
+        $layoutButton.Visible=$true
+        if ($null -ne $focusRow) { $activeRow=$focusRow.Index }
+    }
+    # Reapply the initial placement once after the first successful lookup.
+    if (!$script:firstPlayerPlaced -and $form.WindowState -ne 'Minimized') {
+        $targetDisplay=[Windows.Forms.Screen]::FromControl($form)
+        if ($cardWindow.Current.NativeWindowHandle) {
+            $targetDisplay=[Windows.Forms.Screen]::FromHandle([IntPtr]$cardWindow.Current.NativeWindowHandle)
+        }
+        $work=$targetDisplay.WorkingArea
+        $form.WindowState='Normal'
+        $form.Bounds=[Drawing.Rectangle]::new(
+            [int]($work.Left+0.06*$work.Width),[int]($work.Top+0.09*$work.Height),
+            [int](0.88*$work.Width),[int](0.82*$work.Height))
+        $form.WindowState='Maximized'
+        $form.PerformLayout()
+        $script:firstPlayerPlaced=$true
+        [void]$form.BeginInvoke([Action]{
+            if ($form.IsDisposed -or $form.WindowState -ne 'Maximized') { return }
+            $usable=[Windows.Forms.Screen]::FromControl($form).WorkingArea
+            if ($form.Width -lt 0.94*$usable.Width -or $form.Height -lt 0.94*$usable.Height) {
+                $form.WindowState='Normal'
+                $form.Bounds=$usable
+                $form.WindowState='Maximized'
+                if ($form.Width -lt 0.94*$usable.Width -or $form.Height -lt 0.94*$usable.Height) {
+                    $form.WindowState='Normal'
+                    $form.Bounds=$usable
+                }
+            }
+            $form.PerformLayout()
+            Resize-CardHeader
+            Set-GridPins
+            $grid.RefreshTools()
+        })
+    }
+    # Size new cards for the expanded view so restoring the header still leaves room for the grid.
+    $measureExpanded=$placeCard -and $script:compactCard -and !$script:focusCard -and $form.WindowState -eq 'Normal'
+    if ($measureExpanded) { Set-CardDisplay $false } else { Set-CardDisplay $script:compactCard }
+    Resize-CardHeader
+    $grid.CurrentCell = $null
+    $grid.ClearSelection()
+    $grid.AutoResizeColumns()
+    $grid.AutoResizeRows()
+    $bounds = [Windows.Forms.Screen]::FromControl($form).WorkingArea
+    if ($placeCard -and $cardWindow.Current.NativeWindowHandle) {
+        $bounds = [Windows.Forms.Screen]::FromHandle([IntPtr]$cardWindow.Current.NativeWindowHandle).WorkingArea
+    }
+    $contentWidth = $grid.Columns.GetColumnsWidth([Windows.Forms.DataGridViewElementStates]::Visible) + 28
+    $contentWidth = [Math]::Max($contentWidth, [Math]::Max($bio.PreferredWidth + $actions.PreferredSize.Width + [int]$portrait.Visible * $portrait.Width + [int]$uniform.Visible * $uniform.Width + [int]$logo.Visible * $logo.Width + 48, $nav.PreferredSize.Width + 32))
+    $headerSides = [int]$portrait.Visible * $portrait.Width + [int]$uniform.Visible * $uniform.Width + [int]$logo.Visible * $logo.Width + 40
+    $contentWidth = [Math]::Max($contentWidth,$status.PreferredWidth + $script:seasonIconCount*($seasonIconSide+6) + 8 + [int]$positionBadge.Visible * $positionBadge.Width + [int]$numberLabel.Visible * $numberLabel.Width + $headerSides)
+    if ($live.Visible) { $contentWidth = [Math]::Max($contentWidth,$replayMinWidth + 20) }
+
+    if ($placeCard -and !$script:focusCard -and $form.WindowState -eq 'Normal') {
+        $targetWidth=[int][Math]::Min($bounds.Width * 0.96,$contentWidth)
+        $form.ClientSize=[Drawing.Size]::new($targetWidth,$form.ClientSize.Height)
+    }
+    $header.PerformLayout()
+    Resize-CardHeader
+    $header.PerformLayout()
+    if ($placeCard -and !$script:focusCard -and $form.WindowState -eq 'Normal') {
+        # Measure the rendered rows at their fitted width. Account for window
+        # chrome separately because WorkingArea describes the outer window.
+        $frameHeight=$form.Height-$form.ClientSize.Height
+        $rowsHeight=$grid.Rows.GetRowsHeight([Windows.Forms.DataGridViewElementStates]::Visible)
+        $needed=$rowsHeight+$grid.ColumnHeadersHeight+$header.Height+$toolbar.Height+4
+        if ($live.Visible) { $needed+=$live.Height }
+        $columnsWidth=$grid.Columns.GetColumnsWidth([Windows.Forms.DataGridViewElementStates]::Visible)
+        if ($columnsWidth -gt $grid.ClientSize.Width-2) {
+            $needed += [Windows.Forms.SystemInformation]::HorizontalScrollBarHeight
+        }
+        if ($needed+$frameHeight -gt $bounds.Height) {
+            $form.Bounds=$bounds
+            $form.PerformLayout()
+            Resize-CardHeader
+        } else {
+            $form.ClientSize=[Drawing.Size]::new($form.ClientSize.Width,$needed)
+            $form.Location=[Drawing.Point]::new(
+                $bounds.Left + [int](($bounds.Width-$form.Width)/2),
+                $bounds.Top + [int](($bounds.Height-$form.Height)/2))
+        }
+    }
+    if ($measureExpanded) { Set-CardDisplay $true; Resize-CardHeader }
+    $script:lastGridView=$viewToken
+    $script:gridReady=$true
+    Set-GridPins
+    if ($grid.Rows.Count -and $grid.Visible) {
+        $grid.HorizontalScrollingOffset=0
+        if ($restoreView) {
+            $script:navDriver.Across($previousX)
+            $script:navDriver.DownTo($previousTop)
+        } else {
+            if ($script:mode -eq 'postseason') {
+                foreach ($sr in $grid.Rows) {
+                    if ([string]$sr.Cells['Season'].Value -eq [string]$year) { $activeRow=$sr.Index; break }
+                }
+            }
+            $pageRows=$grid.DisplayedRowCount($false)
+            $script:navDriver.DownTo([Math]::Max(0,([int]$activeRow-[int][Math]::Floor($pageRows/2))))
+        }
+    }
+    Update-PinnedTotal
+    $script:placedCard=$placementKey
+    if ($script:mode -eq "transactions") { Show-Timeline210 }
+    $script:verifiedWindow=$windowToken
+    $script:lastKey = $key
+}
+function Set-Dialog19($root19) {
+    if (!$script:dark19) { return }
+    $root19.BackColor=$script:theme19.Canvas
+    $root19.ForeColor=$script:theme19.Text
+    foreach ($child19 in $root19.Controls) {
+        if ($child19 -is [Windows.Forms.Button]) {
+            $child19.FlatStyle='Flat'
+            $child19.BackColor=$script:theme19.Columns
+            $child19.ForeColor=$script:theme19.Text
+        } elseif ($child19 -is [Windows.Forms.TextBoxBase] -or $child19 -is [Windows.Forms.ListControl]) {
+            $child19.BackColor=$script:theme19.Stripe
+            $child19.ForeColor=$script:theme19.Text
+        } elseif ($child19.HasChildren) { Set-Dialog19 $child19 }
+    }
+}
+function Set-CardColors19 {
+$grid.BackgroundColor = $script:theme19.Canvas
+$grid.GridColor = $script:theme19.Line
+$grid.ColumnHeadersDefaultCellStyle.BackColor = $script:theme19.Columns
+$grid.AlternatingRowsDefaultCellStyle.BackColor = $script:theme19.Stripe
+$honors.BackColor = $script:theme19.Honors
+$nav.BackColor = $script:theme19.Canvas
+$options.BackColor=$script:theme19.Tools
+$toolbar.BackColor = $script:theme19.Canvas
+$summary.BackColor = $script:theme19.Canvas
+$facts.BackColor = $script:theme19.Canvas
+$live.BackColor = $script:theme19.Replay
+$live.ForeColor = $script:theme19.Text
+$insightLine.BackColor=$script:theme19.Info
+$insightLine.ForeColor=$script:theme19.BlueInk
+$numberHistory.BackColor=$script:theme19.Numbers
+$storyLine.BackColor = $script:theme19.Canvas
+$storyLine.ForeColor = $script:theme19.Story
+$seasonHighlight.BackColor=$script:theme19.Highlight
+$seasonHighlight.ForeColor=$script:theme19.HighlightInk
+$highlightCaption.BackColor=$seasonHighlight.BackColor
+$warLine.BackColor=$script:theme19.History
+$warLine.ForeColor=$script:theme19.HistoryInk
+$leagueSummary.BackColor=$seasonHighlight.BackColor
+$gridTools.BackColor=$script:theme19.ToolBar
+$display16.BackColor=$gridTools.BackColor
+$menus16.BackColor=$gridTools.BackColor
+$rowTools.BackColor=$gridTools.BackColor
+$rowSlide.BackColor=$rowTools.BackColor
+$portrait.BackColor = $script:theme19.Canvas
+$identityBar.BackColor=$script:theme19.Identity
+$bio.BackColor=$identityBar.BackColor
+$bio.ForeColor=$script:theme19.IdentityInk
+$highlightCaption.ForeColor=$script:theme19.Gold
+$seasonHonor.BackColor=$script:theme19.SeasonHonors
+$seasonHonor.ForeColor=$script:theme19.Mint
+$awardPeriod.ForeColor=$seasonHonor.ForeColor
+$leagueSummary.ForeColor=$script:theme19.Rank
+$logo.BackColor = $script:theme19.Canvas
+$uniform.BackColor=$script:theme19.Canvas
+    $headerText.BackColor = $script:theme19.Canvas
+
+    $form.BackColor=if ($script:dark19) { $script:theme19.Canvas } else { [Drawing.SystemColors]::Control }
+    $form.ForeColor=if ($script:dark19) { $script:theme19.Text } else { [Drawing.SystemColors]::ControlText }
+    $grid.DefaultCellStyle.BackColor=$script:theme19.Canvas
+    $grid.DefaultCellStyle.ForeColor=if ($script:dark19) { $script:theme19.Text } else { [Drawing.SystemColors]::WindowText }
+    $grid.ColumnHeadersDefaultCellStyle.ForeColor=$form.ForeColor
+    $ageChip.BackColor=[Drawing.Color]::FromArgb(20,51,85)
+    $ageChip.ForeColor=[Drawing.Color]::White
+    if ($script:appearance191 -in 'TeamLight','TeamDark') {
+        $grid.ColumnHeadersDefaultCellStyle.ForeColor=$script:theme19.ClubInk
+        $ageChip.BackColor=$script:theme19.Accent
+        $ageChip.ForeColor=$script:theme19.AccentInk
+    }
+    if ($script:rawPrimary192) {
+        $status.BackColor=$script:rawPrimary192
+        $live.Tag=$script:rawAccent192
+        if ($script:appearance191 -in 'TeamLight','TeamDark') {
+            $status.BackColor=$script:theme19.Active
+            $live.Tag=$script:theme19.Accent
+        }
+        $status.ForeColor=Get-ClubInk191 $status.BackColor
+    }
+    if ($identityBar.Visible) { Set-Identity199 }
+    $bio.Invalidate()
+    $grid.SetTotalColors($script:theme19.Career,$script:theme19.TotalInk)
+    foreach ($ctl19 in (@($gridTools.Controls)+@($rowTools.Controls)+@($display16.Controls)+@($menus16.Controls))) {
+        if ($ctl19 -is [Windows.Forms.Button]) {
+            $ctl19.ForeColor=$script:theme19.ToolInk
+            if ($ctl19 -eq $sizeReadout) {
+                $ctl19.BackColor=$script:theme19.Canvas
+                $ctl19.ForeColor=$script:theme19.Text
+            }
+            $ctl19.FlatAppearance.MouseOverBackColor=$script:theme19.Hover
+            $ctl19.FlatAppearance.MouseDownBackColor=$script:theme19.Pressed
+        }
+    }
+    foreach ($ctl19 in (@($actions.Controls)+@($buttons.Values)+@($switchPost))) {
+        if ($ctl19 -is [Windows.Forms.Button]) {
+            $ctl19.FlatAppearance.BorderColor=$script:theme19.Border
+            $ctl19.BackColor=$script:theme19.Canvas
+            $ctl19.ForeColor=$form.ForeColor
+        }
+    }
+    $focusButton.BackColor=if ($script:focusCard) { $script:theme19.Focus } else { $gridTools.BackColor }
+    foreach ($ctl19 in $numberHistory.Controls) {
+        $ctl19.ForeColor=$script:theme19.NumberInk
+    }
+    for ($j19=0;$j19 -lt 3;$j19++) {
+        $sampleParts[$j19].BackColor=Get-ReplayColor19 (@('#EFF1F4','#E8F1F9','#E3F3EC')[$j19])
+        $sampleParts[$j19].ForeColor=$script:theme19.BlueInk
+    }
+    $boardInk17=[Drawing.ColorTranslator]::FromHtml('#14283D')
+    if ($script:appearance191 -in 'TeamLight','TeamDark') {
+        $boardInk17=Mix-Club191 $script:theme19.Active ([Drawing.Color]::FromArgb(12,21,34)) 0.65
+    }
+    foreach ($action17 in @($web,$details)) {
+        $action17.FlatAppearance.MouseOverBackColor=$script:theme19.Hover
+        $action17.FlatAppearance.MouseDownBackColor=$script:theme19.Pressed
+    }
+    $bg19=@('#FFFFFF','#184C41','#EDF4FA','#FCF6E8','#F1F2F3')
+    $fg19=@('#334155','#FFFFFF','#193D59','#534427','#394551')
+    foreach ($table19 in $replayTables.Values) {
+        $table19.Panel.ForeColor=$boardInk17
+        $table19.Panel.BackColor=$script:theme19.Canvas
+        $table19.Panel.Invalidate()
+        foreach ($cell19 in $table19.Panel.Controls) {
+            if ($cell19 -is [ReplayCell15]) { $cell19.Neutral=Get-ReplayColor19 '#FCF6E8' }
+            $r19=$table19.Panel.GetRow($cell19)
+            if ($r19 -eq 0) {
+                $cell19.BackColor=$boardInk17
+                $cell19.ForeColor=[Drawing.Color]::White
+                continue
+            }
+            $cell19.BackColor=Get-ReplayColor19 $bg19[$r19]
+            $cell19.ForeColor=if ($r19 -eq 1 -and $script:appearance191 -in 'TeamLight','TeamDark') { $script:theme19.ClubInk } elseif ($r19 -eq 1) { [Drawing.Color]::White } else { Get-ReplayColor19 $fg19[$r19] }
+        }
+    }
+    $form.Invalidate($true)
+}
+function Show-Appearance19 {
+    $timer.Stop()
+    $prefs19=[Windows.Forms.Form]::new()
+    try {
+        $prefs19.Text='Settings · Appearance'
+        $prefs19.StartPosition='CenterParent'
+        $prefs19.FormBorderStyle='FixedDialog'
+        $prefs19.MaximizeBox=$false
+        $prefs19.MinimizeBox=$false
+        $prefs19.Font=[Drawing.Font]::new('Segoe UI',11)
+        $prefs19.AutoScaleMode='None'
+        $area192=[Windows.Forms.Screen]::FromControl($form).WorkingArea
+        $u19=[int][Math]::Min([Math]::Floor([Math]::Min($area192.Width/26.0,($area192.Height-60)/21.0)),[Math]::Max(26.0,[double]$prefs19.Font.Height))
+        $prefs19.ClientSize=[Drawing.Size]::new((24*$u19),(20*$u19))
+        $pick19=[AppearancePicker192]::new()
+        $pick19.Font=[Drawing.Font]::new('Segoe UI',[single]($u19*0.93),'Bold','Pixel')
+        $pick19.ItemHeight=$pick19.Font.Height+[int]($u19*0.32)
+        $pick19.IntegralHeight=$false
+        $pick19.DropDownHeight=4*$pick19.ItemHeight+6
+        $pick19.SetBounds($u19,[int]($u19*0.65),(22*$u19),(2*$u19))
+        $pick19.AccessibleName='Theme'
+        [void]$pick19.Items.Add('Team Immersion (default)')
+        [void]$pick19.Items.Add('Team Immersion Dark')
+        [void]$pick19.Items.Add('Classic')
+        [void]$pick19.Items.Add('Dark')
+        $prefs19.Controls.Add($pick19)
+        $pick19.ItemHeight=$pick19.Font.Height+[int]($u19*0.32)
+        $label198=[Windows.Forms.Label]::new()
+        $label198.Text='WAR shading'
+        $label198.TextAlign='MiddleLeft'
+        $label198.SetBounds($u19,(14*$u19),(9*$u19),(2*$u19))
+        $prefs19.Controls.Add($label198)
+        $pick198=[AppearancePicker192]::new()
+        $pick198.AccessibleName='WAR shading'
+        $pick198.Font=$pick19.Font
+        $pick198.IntegralHeight=$false
+        $pick198.SetBounds((10*$u19),(14*$u19),(13*$u19),(2*$u19))
+        $prefs19.Controls.Add($pick198)
+        $pick198.ItemHeight=$pick19.ItemHeight
+        $pick198.DropDownHeight=3*$pick198.ItemHeight+6
+        $pick198.Items.AddRange([object[]]@('Off (default)','WAR Cells','Full Rows'))
+        $pick198.SelectedIndex=$script:heat198
+        $preview19=@()
+        foreach ($line19 in 'Season      Team      G        AB        H','1986          NYN      149      551      171','Replay      NYN        77      286        96','Split season total','Highlighted season','Career totals') {
+            $ex19=[Windows.Forms.Label]::new()
+            $ex19.Text='   '+$line19
+            $ex19.TextAlign='MiddleLeft'
+            $ex19.SetBounds($u19,([int](($preview19.Count*1.65+3)*$u19)),(22*$u19),([int][Math]::Ceiling(1.65*$u19)))
+            $prefs19.Controls.Add($ex19)
+            $preview19+=$ex19
+        }
+        $pick19.Add_SelectedIndexChanged({
+            $previewKey193=$script:themeKeys193[$pick19.SelectedIndex]
+            $demo19=$previewKey193 -in 'Dark','TeamDark'
+            $demoTeam191=$previewKey193 -in 'TeamLight','TeamDark'
+            $demoClub191=Get-ClubPalette191 $demo19
+            $colors19=if ($demo19) { @('#293A4D','#204972','#164436','#403355','#724D10','#24504D') }
+                else { @('#E8EFF2','#CFE6FB','#DFF3E7','#ECE5F7','#FFE29E','#DEEBE7') }
+            for ($k19=0;$k19 -lt $preview19.Count;$k19++) {
+                $preview19[$k19].BackColor=[Drawing.ColorTranslator]::FromHtml($colors19[$k19])
+                if ($demoTeam191 -and $k19 -eq 0) {
+                    $preview19[$k19].BackColor=$demoClub191.Columns
+                    $preview19[$k19].ForeColor=$demoClub191.ClubInk
+                    continue
+                }
+                if ($demoTeam191 -and $k19 -eq 5) { $preview19[$k19].BackColor=$demoClub191.Career }
+                $preview19[$k19].ForeColor=if ($demo19) { [Drawing.Color]::White } else { [Drawing.Color]::Black }
+            }
+        })
+        $pick19.SelectedIndex=[Array]::IndexOf($script:themeKeys193,$script:appearance191)
+        $x19=1
+        foreach ($title19 in 'Reset','Cancel','Apply') {
+            $b19=[Windows.Forms.Button]::new()
+            $b19.Text=$title19
+            $b19.SetBounds(($x19*$u19),(17*$u19),(6*$u19),(2*$u19))
+            $x19+=8
+            if ($title19 -eq 'Reset') { $b19.Add_Click({ $pick19.SelectedIndex=0; $pick198.SelectedIndex=0 }) }
+            elseif ($title19 -eq 'Cancel') { $b19.DialogResult='Cancel'; $prefs19.CancelButton=$b19 }
+            else { $b19.DialogResult='OK'; $prefs19.AcceptButton=$b19 }
+            $prefs19.Controls.Add($b19)
+        }
+        Set-Dialog19 $prefs19
+        if ($prefs19.ShowDialog($form) -ne 'OK') { return }
+        $name19=$script:themeKeys193[$pick19.SelectedIndex]
+        $next19=$name19 -in 'Dark','TeamDark'
+        try {
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($script:themePath19))
+            [IO.File]::WriteAllText($script:themePath19,$name19)
+            [IO.File]::WriteAllText($script:heatPath198,[string]$pick198.SelectedIndex)
+        } catch { [void][Windows.Forms.MessageBox]::Show($form,'Could not save the preference. The theme will apply for this session only.','Appearance') }
+        if ($name19 -ne $script:appearance191 -or $pick198.SelectedIndex -ne $script:heat198) {
+            $script:heat198=$pick198.SelectedIndex
+            $script:appearance191=$name19
+            Set-Palette19 $next19
+            if ($name19 -in 'TeamLight','TeamDark') { Sync-Club191 } else { Set-CardColors19 }
+            $script:lastKey=''
+            Update-Card
+        }
+    } catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'Appearance') }
+    finally { $prefs19.Dispose(); $timer.Start() }
+}
+if ($script:appearance191 -in 'TeamLight','TeamDark') { Sync-Club191 } elseif ($script:dark19) { Set-CardColors19 }
+$timer = New-Object Windows.Forms.Timer
+$timer.Interval = 1200
+$timer.Add_Tick({ try { Update-Card } catch { Clear-Card "Waiting for APC: $($_.Exception.Message)" } })
+# Maximize only after Windows creates and shows the native window.
+$script:firstPlayerPlaced=$false
+$form.Opacity=0
+$form.Add_Shown({
+    try {
+        $form.WindowState='Maximized'
+        $form.PerformLayout()
+        Update-Card
+    } catch { Clear-Card "Waiting for APC: $($_.Exception.Message)" }
+    finally { $form.Opacity=1; $timer.Start() }
+})
+[Windows.Forms.Application]::AddMessageFilter($script:navDriver)
+try { [void]$form.ShowDialog() } finally { [Windows.Forms.Application]::RemoveMessageFilter($script:navDriver); Clear-Portrait; Clear-Brand; $timer.Dispose(); $cardHints.Dispose(); foreach ($code215 in $tiles215.Keys) { $awardControls[$labels213[$code215]].Icon.Image=$letters215[$code215] }; foreach ($pic215 in $images215.Values) { $pic215.Dispose() }; foreach ($badge in $awardControls.Values) { $badge.Icon.Image.Dispose() }; $bioArchive.Dispose(); $highlightArchive.Dispose(); $summaryArchive.Dispose(); $rankArchive.Dispose(); $history.Dispose(); $profiles.Dispose(); $honorArchive.Dispose(); $txArchive.Dispose(); $milestones.Dispose(); $post.Dispose(); $voteArchive.Dispose(); $teamCareerArchive.Dispose(); $form.Dispose(); foreach ($pair in $script:zoomFonts.Values) { foreach ($fontItem in $pair) { $fontItem.Dispose() } } }
