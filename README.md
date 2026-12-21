@@ -2,9 +2,51 @@
 
 **A free, unofficial Windows companion for Action! PC Baseball 2027.** Open a player's **Statistics and Ratings** window in the game to see his historical career alongside your replay. The helper follows your player selection, so you can move from a rookie to a veteran without typing names or searching another database.
 
-[**Version 2.1.0 · Release and files**](https://github.com/mikecos23/apcb-career-helper-private/releases/tag/v2.1.0) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
+[**Version 2.1.0 · Release and files**](https://github.com/mikecos23/apcb-career-helper-private/releases/tag/v2.1.0) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
 
 > **Which ZIP do I need?** The complete 2.1.0 build is the 84.7 MiB attachment named `APCB-Historical-Player-Career-Helper-2.1.0-Private.zip`. “Private” is the original build label. **Code → Download ZIP** and the automatic **Source code** downloads contain scripts and documentation only. They cannot run the helper on their own.
+
+## Screenshots
+
+These examples come from a 1986 replay in version 2.1.0. Select any screenshot to see the full-size stats.
+
+**Batting · Don Mattingly, New York Yankees**
+
+After 86 team games, Mattingly has 84 RBI. The replay projects 158 over a full season, 45 more than his actual 113.
+
+![Don Mattingly’s projected RBI and 1982–86 batting record](docs/screenshots/mattingly.jpg)
+
+**Pitching · Roger Clemens, Boston Red Sox**
+
+Clemens has a 2.14 ERA in the replay against 2.48 in 1986. The comparison also shows his strikeout rate rising from 8.4 to 9.1 per nine innings.
+
+![Roger Clemens’s replay pitching line, 1986 awards and career totals](docs/screenshots/clemens.jpg)
+
+<details>
+<summary>More batting examples · Wade Boggs and Tony Gwynn</summary>
+
+**Wade Boggs · Boston Red Sox** — Compare his .433 replay on-base percentage with his actual .453.
+
+![Wade Boggs’s batting record and on-base percentage comparison](docs/screenshots/boggs.jpg)
+
+**Tony Gwynn · San Diego Padres** — Follow stolen bases and caught stealing alongside hits and run production.
+
+![Tony Gwynn’s replay with 24 steals and 12 caught stealing](docs/screenshots/gwynn.jpg)
+
+</details>
+
+<details>
+<summary>More pitching examples · John Tudor and Nolan Ryan</summary>
+
+**John Tudor · St. Louis Cardinals** — A projected 280 innings helps explain why Tudor is on pace for 42 more strikeouts than he recorded in 1986.
+
+![John Tudor’s projected workload and strikeout totals](docs/screenshots/tudor.jpg)
+
+**Nolan Ryan · Houston Astros** — Trace Ryan’s uniform numbers across three teams and compare his Houston seasons with his years in California.
+
+![Nolan Ryan’s uniform history and pitching totals through 1986](docs/screenshots/ryan.jpg)
+
+</details>
 
 ## What you can do
 
