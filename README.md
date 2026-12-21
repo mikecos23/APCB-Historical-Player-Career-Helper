@@ -1,21 +1,88 @@
 # APCB Historical Player Career Helper
 
-Private backup of the Windows companion for Action! PC Baseball 2027.
+**A free, unofficial Windows companion for Action! PC Baseball 2027.** Open a player's **Statistics and Ratings** window in the game to see his historical career alongside your replay. The helper follows your player selection, so you can move from a rookie to a veteran without typing names or searching another database.
 
-[Download the complete 2.1.0 package](https://github.com/mikecos23/apcb-career-helper-private/releases/download/v2.1.0/APCB-Historical-Player-Career-Helper-2.1.0-Private.zip) · [Release notes](https://github.com/mikecos23/apcb-career-helper-private/releases/tag/v2.1.0)
+[**Version 2.1.0 · Release and files**](https://github.com/mikecos23/apcb-career-helper-private/releases/tag/v2.1.0) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
 
-Use the attached release ZIP for installation. GitHub's automatic source archives contain only the scripts and documentation. Extract the complete package to a new writable folder, leave the internal ZIPs intact, and run **Start Career Card.vbs** with the game open. Preserve personal nickname overrides when upgrading.
+> **Which ZIP do I need?** The complete 2.1.0 build is the 84.7 MiB attachment named `APCB-Historical-Player-Career-Helper-2.1.0-Private.zip`. “Private” is the original build label. **Code → Download ZIP** and the automatic **Source code** downloads contain scripts and documentation only. They cannot run the helper on their own.
 
-## Verification
+## What you can do
 
-The full package contains 44 files and is 88,783,627 bytes. Run Verify-Data.ps1 in the extracted folder to validate the bundled files.
+| View | What to look for |
+| --- | --- |
+| Career stats | Compare batting, pitching and fielding by season. See separate team stints, combined season totals and career totals. |
+| Replay scoreboard | Read Replay, Projected, Variance and Actual side by side. See how playing time affects the comparison. |
+| Player profile | Check age, team, position, season highlights, biographical notes, nicknames and uniform number history. |
+| Career value | Explore bWAR, available dWAR and peak seasons. Turn on optional WAR shading to spot standout years. |
+| Postseason | See series opponents, player statistics and relevant postseason awards. |
+| Career events | Follow transactions, milestones, honors, league titles and award voting. |
 
-SHA-256 `8ba204a4697d85b6d527edeb131a91e2bca2e15bee6e416ee1688ab9a3cb65ba`
+**Replaying an older season?** Leave **Limit career to** enabled in **View Options** to keep later career results out of view. Turn it off to explore the full career.
 
-## Credits
+## Installation
 
-Historical sources include SABR and the Lahman database, Baseball-Reference, Baseball Almanac, Chadwick Baseball Bureau and Wikidata. See bundled source notes for details.
+You need a Windows PC or Windows virtual machine with Action! PC Baseball 2027 installed, Windows PowerShell and Windows Script Host with VBScript available. The helper is a separate application. The game, purchased seasons, player photos and team logos are not included.
 
-The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
+1. Open the [2.1.0 release](https://github.com/mikecos23/apcb-career-helper-private/releases/tag/v2.1.0). Under **Assets**, choose the complete package identified above.
+2. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Use a new writable folder outside the game installation, such as `Documents\APCB Helper\2.1.0`.
+3. Open the extracted folder. Keep the ZIPs **inside** it, including `history.zip` and `profiles.zip`, intact. The complete package needs no separate database import.
+4. Start Action! PC Baseball 2027 and open your league. Double-click **Start Career Card.vbs** in the helper folder.
+5. Open a player's **Statistics and Ratings** window in APC. The helper should display that player. A waiting window before you select a player is normal.
 
-Keep this repository and its release assets private. Unofficial personal project, unaffiliated with Dave Koch Sports or MLB.
+The helper reads historical data locally. Optional external links require internet access. Some game integration features look under `C:\dksports-data\baseball`, even when you install the helper elsewhere.
+
+**Upgrading?** Keep the previous folder until you have tested the new build. If you edited nicknames, back up `nickname-overrides.csv` and copy it into the new folder before launching.
+
+## Controls
+
+| Control | Action |
+| --- | --- |
+| **F4** | Hide or restore player details while keeping the replay scoreboard visible. |
+| **Stats Focus** / **Esc** | Give the career table more room, then restore the previous view. |
+| **Prev** / **Next** or **Shift + mouse wheel** | Move horizontally through wide stat tables. |
+| **A−** / **A+** / **100%** | Change the table text size or reset it. |
+| **All Stats** | Choose a column preset or customize the columns. |
+| **View Options** | Manage replay visibility, career cutoff and other display preferences. |
+| **Settings** | Change appearance, including team colors and optional WAR shading. |
+
+## Reading replay results
+
+A projection estimates the finish at the current pace. For example, 10 home runs after 40 team games projects to about 40 over a 160-game schedule. **Variance** compares the projection with the historical season. A player receiving more at-bats can exceed his real-life total even at a similar home-run rate. Check projected workload and Replay Insight together.
+
+A dash means a value is unavailable. If the helper cannot verify team games played, counting-stat projections can be blank while rate comparisons remain available. Early projections can change substantially.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Missing history or profile files | Confirm you extracted the complete release asset. The launcher and internal ZIPs should be together. |
+| The helper does not start | Check `%LOCALAPPDATA%\APC Career Card\startup.log` and confirm Windows permits the required script hosts. |
+| The player does not appear | Open the player's Statistics and Ratings window. For a mismatch, note the exact name, team, season and league type. |
+| Missing photos or logos | Check the game's local artwork assignments and data location. Historical coverage and available artwork vary. |
+
+To verify an installation, open Windows PowerShell in the extracted folder and run `.\Verify-Data.ps1`. To check the original download, run the following in its download folder.
+
+```powershell
+Get-FileHash -Algorithm SHA256 '.\APCB-Historical-Player-Career-Helper-2.1.0-Private.zip'
+```
+
+Expected SHA-256 for the 88,783,627-byte release asset
+
+```text
+8ba204a4697d85b6d527edeb131a91e2bca2e15bee6e416ee1688ab9a3cb65ba
+```
+
+For a bug report, include the helper version, Windows version, player, season, league type and steps to reproduce. Remove personal paths and private information from screenshots or logs. Please leave game files and saves out of public reports.
+
+## Credits and project status
+
+> The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
+
+- [SABR and the Lahman Baseball Database](https://sabr.org/lahman-database/) — historical baseball records
+- [Retrosheet](https://www.retrosheet.org/) — transactions, milestones and biographical records
+- [Baseball-Reference](https://www.baseball-reference.com/) — historical WAR data
+- [Baseball Almanac](https://www.baseball-almanac.com/baseball_uniform_numbers.shtml) — historical uniform assignments
+- [Chadwick Baseball Bureau register](https://github.com/chadwickbureau/register) — selected and linked records under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/)
+- [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) — structured nickname data under CC0
+
+See the bundled source notes for additional credits. This independent hobby project is unaffiliated with Dave Koch Sports, MLB, its clubs or the listed providers. Historical records may be incomplete. Public access does not grant a blanket license to redistribute third-party material. [The 2.1.0 redistribution review](https://github.com/mikecos23/ActionPCBaseballPlayerViewer/blob/apcb-helper-2.1.0/REDISTRIBUTION-AUDIT.md) identified unresolved permissions for parts of the full package.
