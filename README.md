@@ -2,7 +2,7 @@
 
 **A free, unofficial Windows companion for Action! PC Baseball 2027.** Open a player's **Statistics and Ratings** window in the game to see his historical career alongside your replay. The helper follows your player selection, so you can move from a rookie to a veteran without typing names or searching another database.
 
-[**Version 2.1.0 · Release and files**](https://github.com/mikecos23/apcb-career-helper-private/releases/tag/v2.1.0) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
+[**Version 2.1.0 · Release and files**](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.1.0) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
 
 > **Which ZIP do I need?** The complete 2.1.0 build is the 84.7 MiB attachment named `APCB-Historical-Player-Career-Helper-2.1.0-Private.zip`. “Private” is the original build label. **Code → Download ZIP** and the automatic **Source code** downloads contain scripts and documentation only. They cannot run the helper on their own.
 
@@ -65,7 +65,7 @@ Clemens has a 2.14 ERA in the replay against 2.48 in 1986. The comparison also s
 
 You need a Windows PC or Windows virtual machine with Action! PC Baseball 2027 installed, Windows PowerShell and Windows Script Host with VBScript available. The helper is a separate application. The game, purchased seasons, player photos and team logos are not included.
 
-1. Open the [2.1.0 release](https://github.com/mikecos23/apcb-career-helper-private/releases/tag/v2.1.0). Under **Assets**, choose the complete package identified above.
+1. Open the [2.1.0 release](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.1.0). Under **Assets**, choose the complete package identified above.
 2. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Use a new writable folder outside the game installation, such as `Documents\APCB Helper\2.1.0`.
 3. Open the extracted folder. Keep the ZIPs **inside** it, including `history.zip` and `profiles.zip`, intact. The complete package needs no separate database import.
 4. Start Action! PC Baseball 2027 and open your league. Double-click **Start Career Card.vbs** in the helper folder.
