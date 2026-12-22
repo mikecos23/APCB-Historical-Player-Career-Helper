@@ -3,6 +3,8 @@ Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,Sy
 . (Join-Path $PSScriptRoot 'DataFolder.ps1')
 $script:apcPref = Join-Path $env:LOCALAPPDATA 'APC Career Card\apc-folder.txt'
 $script:apcRoot = ''
+$script:nextFolderCheck = [DateTime]::MinValue
+$script:folderPrompted = $false
 $history = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
 function Read-Entry($name) {
     $reader = [IO.StreamReader]::new($history.GetEntry($name).Open())
@@ -284,7 +286,7 @@ function Get-ReplayColor19([string]$hex19) {
 Set-Palette19 $script:dark19
 $form = New-Object Windows.Forms.Form
 $form.AutoScaleMode = 'None'
-$form.Text = 'APCB Historical Player Career Helper 2.1.1'
+$form.Text = 'APCB Historical Player Career Helper 2.2.1'
 $screen = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
 $form.StartPosition = 'Manual'
 $form.Width = [int]($screen.Width * 0.88)
@@ -2236,22 +2238,33 @@ $historicalColumns=@{batting=((Read-Entry 'columns') -split '[|]'); pitching=((R
 function Get-ComparisonOuts($ip) {
     if ([string]$ip -match '^(\d+)(?:\.([012]))?$') { return 3*[int]$Matches[1]+[int]$Matches[2] }
 }
+function Get-ProjectionStamp($folder) {
+    $team = [IO.FileInfo]::new([IO.Path]::Combine($folder,'Teamdata'))
+    $sked = [IO.FileInfo]::new([IO.Path]::Combine($folder,'SKED.SKD'))
+    $t = if ($team.Exists) { "$($team.Length):$($team.LastWriteTimeUtc.Ticks)" } else { '-' }
+    $s = if ($sked.Exists) { "$($sked.Length):$($sked.LastWriteTimeUtc.Ticks)" } else { '-' }
+    return "$folder|$script:recordStamp|$t|$s"
+}
 function Get-ProjectionGames($folder,$playerNumber,$targetYear,$targetCode) {
     if (!$playerNumber) { return }
     try {
-        $teamFile=Get-Item -LiteralPath (Join-Path $folder 'Teamdata') -ErrorAction Stop
-        $schedule=Get-Item -LiteralPath (Join-Path $folder 'SKED.SKD') -ErrorAction SilentlyContinue
-        $key="$folder|$script:recordStamp|$($teamFile.LastWriteTimeUtc.Ticks)|$($schedule.Length)|$($schedule.LastWriteTimeUtc.Ticks)"
+        $key=Get-ProjectionStamp $folder
         if ($script:projectionKey -ne $key) {
+            $script:projectionKey=$null
+            $script:projectionNotes1932=@{}
+            $script:seasonByRecord=@{}
+            $teamFile=[IO.FileInfo]::new([IO.Path]::Combine($folder,'Teamdata'))
+            $schedule=[IO.FileInfo]::new([IO.Path]::Combine($folder,'SKED.SKD'))
+            if (!$teamFile.Exists) { return }
             $teams=[IO.File]::ReadAllBytes($teamFile.FullName)
-            if ($teams.Length % 1000) { return }
+            if (!$teams.Length -or $teams.Length % 1000) { return }
             $byRecord=@{}
             $lengthByRecord=@{}
             $scheduled=@{}
             $validSchedule=$false
             $notes1932=@{}
             $clubsByPlayer=@{}
-            if ($schedule) {
+            if ($schedule.Exists) {
                 try {
                     $games=[IO.File]::ReadAllBytes($schedule.FullName)
                     if ($games.Length -ge 199 -and ($games.Length % 200) -in 0,199) {
@@ -2356,7 +2369,11 @@ function Get-ProjectedCount($field,$saved,$games,$seasonGames) {
     if ($field -notin 'IP','ER','W','L','SV','BB','SO','HR','RBI','H','AB','2B','3B','R','SB','CS') { return '' }
     if (!$games -or !$saved -or !$saved.G -or $saved.G -gt $games -or $null -eq $saved[$field]) { return '—' }
     $count=$saved[$field]
-    if ($field -eq 'IP') { $count=Get-ComparisonOuts $count }
+    if ($seasonGames -lt $games -or $games -le 0) { return '—' }
+    if ($field -eq 'IP') {
+        $count=Get-ComparisonOuts $count
+        if ($null -eq $count) { return '—' }
+    }
     $total=[int][Math]::Round([double]$seasonGames*$count/$games,[MidpointRounding]::AwayFromZero)
     if ($field -eq 'IP') { return ('{0}.{1}' -f [Math]::Floor($total/3),($total%3)) }
     return [string]$total
@@ -2675,6 +2692,11 @@ $highlightCaption.BackColor=$seasonHighlight.BackColor
 $seasonHonor.Visible=$false
 $highlightCaption.Visible=$false
 $storyLine.Font=$facts.Font
+$featured221=[Windows.Forms.Label]::new()
+$featured221.Font=[Drawing.Font]::new($facts.Font.FontFamily,[single]($facts.Font.Size*1.08),[Drawing.FontStyle]::Bold,$facts.Font.Unit)
+$featured221.BackColor=$script:theme19.Canvas
+$featured221.ForeColor=$script:theme19.Text
+$featured221.Visible=$false
 $bioLabelFont=[Drawing.Font]::new($facts.Font,[Drawing.FontStyle]::Bold)
 function New-VitalRow {
     $row=New-Object Windows.Forms.FlowLayoutPanel
@@ -2733,13 +2755,38 @@ $leagueSummary=New-Object Windows.Forms.Label
 $leagueSummary.Font=$facts.Font
 $leagueSummary.BackColor=$seasonHighlight.BackColor
 $leagueSummary.Visible=$false
+# Stories describe actual seasons, independently of replay mode and career scope.
+$script:storyBook220=$null
+try { $script:storyBook220=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'season-stories.zip')) }
+catch { Write-Warning 'Season stories unavailable. Using the original profile.' }
+function Get-SeasonStory220($book,$parser,[string]$entryName,[int]$seasonYear) {
+    if (!$book -or !$entryName) { return }
+    try {
+        if ($script:storyKey220 -cne $entryName -or $script:storySource220 -ne $book) {
+            $entry=$book.GetEntry($entryName)
+            if (!$entry) { return }
+            $input220=[IO.StreamReader]::new($entry.Open(),[Text.Encoding]::UTF8)
+            try { $storyMap=$parser.DeserializeObject($input220.ReadToEnd()) }
+            finally { $input220.Dispose() }
+            $script:storyMap220=$storyMap
+            $script:storyKey220=$entryName
+            $script:storySource220=$book
+        }
+        $seasonKey=[string]$seasonYear
+        if ($script:storyMap220.ContainsKey($seasonKey)) {
+            foreach ($line220 in $script:storyMap220[$seasonKey]) {
+                if ($line220 -is [string] -and $line220.Trim()) { $line220 }
+            }
+        }
+    } catch { return }
+}
 $highlightArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'season-highlights.zip'))
 
 
 $bioArea=New-Object Windows.Forms.Panel
 $bioArea.Dock='Top'
 $bioArea.Height=0
-foreach ($part in @($highlightCaption,$seasonHighlight,$leagueSummary,$warLine,$summary,$facts,$storyLine)) {
+foreach ($part in @($highlightCaption,$seasonHighlight,$leagueSummary,$warLine,$summary,$facts,$featured221,$storyLine)) {
     $part.Dock='None'
     $part.TextAlign='TopLeft'
     $part.AutoEllipsis=$false
@@ -2848,14 +2895,17 @@ foreach ($heading17 in @($highlightCaption,$profileTitle110,$valueTitle110)) {
 $seasonHighlight.Padding=[Windows.Forms.Padding]::new(10,3,10,2)
 $physicalRow.Padding=[Windows.Forms.Padding]::new(10,2,10,1)
 $datesRow.Padding=$physicalRow.Padding
+$featured221.Padding=[Windows.Forms.Padding]::new(10,5,10,3)
 $storyLine.Padding=[Windows.Forms.Padding]::new(10,3,10,2)
 $script:profileOpen206=$false
 function Show-Profile206 {
     $data206=$profileTitle110.Tag
     if (!$data206) { return }
-    $storyLine.Text=if ($script:profileOpen206) { $data206.All } else { $data206.First }
+    $featured221.Text=[string]$data206.Featured
+    $featured221.Visible=[bool]$featured221.Text
+    $storyLine.Text=if ($script:profileOpen206) { $data206.All } elseif ($data206.Featured) { '' } else { $data206.First }
     $storyLine.Visible=[bool]$storyLine.Text
-    $collegeRow.Visible=($data206.School -and ($script:profileOpen206 -or !$data206.First))
+    $collegeRow.Visible=($data206.School -and ($script:profileOpen206 -or (!$data206.Featured -and !$data206.First)))
 }
 $profileTitle110.Add_Click({
     if (!$profileTitle110.Tag -or !$profileTitle110.Tag.More) { return }
@@ -3413,7 +3463,23 @@ $showTitles213.Text='Show statistical title icons'
 $showTitles213.Checked=$true
 $showTitles213.Add_CheckedChanged({ Update-Card })
 $form.Add_FormClosed({ $showTitles213.Dispose() })
-foreach ($setting16 in @($replay,$replayOnly,$showStory,$byTeam,$scope,$showUniform,$showNick,$showTitles213,$art215)) {
+$historical220=[Windows.Forms.CheckBox]::new()
+$historical220.Text='Historical stories'
+$historical220.Checked=$true
+$historical220.Enabled=($null -ne $script:storyBook220)
+$script:storyPref220=Join-Path $env:LOCALAPPDATA 'APC Career Card\historical-stories.txt'
+try { $historical220.Checked=([IO.File]::ReadAllText($script:storyPref220).Trim() -ne 'off') } catch {}
+$historical220.Add_CheckedChanged({
+    try {
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($script:storyPref220))
+        $choice220=if ($historical220.Checked) { 'on' } else { 'off' }
+        [IO.File]::WriteAllText($script:storyPref220,$choice220)
+    } catch { Write-Warning 'Cannot save historical story preference.' }
+    $script:lastKey=''
+    try { Update-Card } catch { Clear-Card "Waiting for APC: $($_.Exception.Message)" }
+})
+$form.Add_FormClosed({ $historical220.Dispose() })
+foreach ($setting16 in @($replay,$replayOnly,$showStory,$historical220,$byTeam,$scope,$showUniform,$showNick,$showTitles213,$art215)) {
     $choice16=[Windows.Forms.ToolStripMenuItem]::new()
     $choice16.Tag=$setting16
     $choice16.Font=$viewMenu16.Font
@@ -3799,7 +3865,7 @@ function Resize-CardHeader {
                 if ($wide -and $leftBottom -gt 0) { $top=0; $x=$leftWidth+$gap }
                 $span=$width-$x
                 if ($triptych) { $span-=$rightWidth+$gap }
-                $parts=@($profileTitle110,$physicalRow,$datesRow,$facts,$summary,$storyLine,$collegeRow)
+                $parts=@($profileTitle110,$physicalRow,$datesRow,$facts,$summary,$featured221,$storyLine,$collegeRow)
             } else {
                 if ($triptych) {
                     foreach ($plate110 in $plates110) { $plate110.Height=$bottom110-2*$gap }
@@ -4278,6 +4344,8 @@ function Clear-Card($message) {
     $replayOnly.Visible=$false
     $showStory.Visible=$false
     foreach ($part in @($physicalRow,$datesRow,$highlightCaption,$seasonHonor)) { $part.Visible=$false }
+    $featured221.Visible=$false
+    $featured221.Text=''
     $storyLine.Visible = $false
     $collegeRow.Visible = $false
     $positionBadge.Visible = $false
@@ -4318,7 +4386,11 @@ function Get-PlayerYears($folder,$key) {
     $stamp = "$($file.FullName)|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)"
     if ($script:recordStamp -ne $stamp) {
         $bytes = [IO.File]::ReadAllBytes($file.FullName)
-        if ($bytes.Length % 1200) { throw 'Unrecognized BBPLAYER record length' }
+        $after=[IO.FileInfo]::new($file.FullName)
+        if (!$bytes.Length -or $bytes.Length % 1200 -or $bytes.Length -ne $file.Length -or
+            $after.Length -ne $bytes.Length -or $after.LastWriteTimeUtc.Ticks -ne $file.LastWriteTimeUtc.Ticks) {
+            throw 'Roster is being updated. Retrying automatically.'
+        }
         $names = @{}
         for ($i = 0; $i -lt $bytes.Length; $i += 1200) {
             $last = [Text.Encoding]::Default.GetString($bytes,$i,15).Trim([char]0,[char]32)
@@ -4532,6 +4604,8 @@ function Convert-LiveBattingRow($text) {
             $stats[$fields[$i]]=$token
         }
     }
+    # APC may sum rounded rates or round their sum.
+    if ([Math]::Abs([double]$stats.OPS - [double]$stats.OBP - [double]$stats.SLG) -gt 0.00101) { return }
     if ($stats.H -gt $stats.AB -or $stats.IBB -gt $stats.BB -or
         $stats.'2B'+$stats.'3B'+$stats.HR -gt $stats.H) { return }
     $stats.TB=$stats.H+$stats.'2B'+2*$stats.'3B'+3*$stats.HR
@@ -4723,9 +4797,19 @@ function Get-ReplayNarrative($kind,$current,$saved,$real,$played,$length,$known,
 }
 
 function Update-Card {
-    if (!$script:apcRoot) { Clear-Card 'Settings > Locate APC Data Folder to connect your league'; return }
     $game = @(Get-Process -Name Baseball2026,Baseball2027 -ErrorAction SilentlyContinue)
     if ($game.Count -ne 1) { Clear-Card 'Open one APC Baseball session (2026 or 2027)'; return }
+    if (!$script:apcRoot) {
+        if ([DateTime]::UtcNow -ge $script:nextFolderCheck) {
+            $prompt = !$script:folderPrompted
+            $script:folderPrompted = $true
+            $script:nextFolderCheck = [DateTime]::UtcNow.AddSeconds(10)
+            if ($prompt) { $timer.Stop() }
+            try { Initialize-ApcFolder -Quiet:(!$prompt) }
+            finally { if ($prompt) { $timer.Start() } }
+        }
+        if (!$script:apcRoot) { Clear-Card 'Open your league or choose Settings > Locate APC Data Folder'; return }
+    }
     $root = [Windows.Automation.AutomationElement]::RootElement
     $pf = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$game[0].Id)
     $wf = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Window)
@@ -5155,7 +5239,8 @@ function Update-Card {
             }
         } else { $script:verifiedReplay=$null }
     }
-    $key = "$script:discipline|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$script:readStatus|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
+    $projectionStamp = if ($replay.Checked) { Get-ProjectionStamp $folder }
+    $key = "$($historical220.Checked)|$projectionStamp|$script:discipline|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$script:readStatus|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
     $script:waitingWindow=''
     $grid.ColumnHeadersVisible=$true
     $placementKey="$windowToken|$identity|$recordView"
@@ -5400,6 +5485,20 @@ function Update-Card {
             $bioLines+= "First major-league season  ·  $($profile[0]) played for the $($origin[1] -join ' and the ') in $($origin[0])."
         }
     }
+    $highlightKey=if ($script:mode -eq 'pitching' -or ($script:mode -ne 'batting' -and $defaults.ContainsKey("$year|$id"))) { "pitch/$id" } else { $id }
+    $featuredText221=''
+    if ($historical220.Checked -and $script:storyBook220) {
+        $seasonLines220=@(Get-SeasonStory220 $script:storyBook220 $json $highlightKey $year)
+        if ($seasonLines220.Count) {
+            $storyRole220=if ($highlightKey -like 'pitch/*') { 'Pitching' } else { 'Batting' }
+            $featuredText221="$year  ·  $($seasonLines220[0])"
+            $break220=[Environment]::NewLine
+            $script:profileText="$year in context  ·  $storyRole220" + $break220 +
+                ($seasonLines220 -join $break220) + $break220 +
+                'Based on historical regular-season records through the selected year.' +
+                $break220 + $break220 + $script:profileText
+        }
+    }
     $key206="$id|$year|$limit"
     if ($script:profileKey206 -ne $key206) {
         $script:profileOpen206=($script:density208 -eq 'Expanded')
@@ -5408,13 +5507,13 @@ function Update-Card {
     $stories206=@($bioLines | Where-Object { $_ -and $_ -ne $schoolStory } | Select-Object -Unique)
     $collegeDescription.Text=if ($schoolStory) { $schoolStory.Substring('College to MLB'.Length).TrimStart() } else { '' }
     $profileTitle110.Tag=@{
+        Featured=$featuredText221
         First=[string]($stories206 | Select-Object -First 1)
         All=($stories206 -join [Environment]::NewLine)
         School=[bool]$schoolStory
-        More=($stories206.Count -gt 1 -or ($stories206.Count -gt 0 -and $schoolStory))
+        More=if ($featuredText221) { $stories206.Count -gt 0 -or [bool]$schoolStory } else { $stories206.Count -gt 1 -or ($stories206.Count -gt 0 -and $schoolStory) }
     }
     Show-Profile206
-    $highlightKey=if ($script:mode -eq 'pitching' -or ($script:mode -ne 'batting' -and $defaults.ContainsKey("$year|$id"))) { "pitch/$id" } else { $id }
     $warLine.Visible=$false
     $warLine.Text=''
     $warLine.Tag=$null
@@ -6448,6 +6547,8 @@ $insightLine.ForeColor=$script:theme19.BlueInk
 $numberHistory.BackColor=$script:theme19.Numbers
 $storyLine.BackColor = $script:theme19.Canvas
 $storyLine.ForeColor = $script:theme19.Story
+$featured221.BackColor=$script:theme19.Canvas
+$featured221.ForeColor=$script:theme19.Text
 $seasonHighlight.BackColor=$script:theme19.Highlight
 $seasonHighlight.ForeColor=$script:theme19.HighlightInk
 $highlightCaption.BackColor=$seasonHighlight.BackColor
@@ -6663,10 +6764,9 @@ $form.Add_Shown({
         $form.WindowState='Maximized'
         $form.PerformLayout()
         $form.Opacity=1
-        Initialize-ApcFolder
         Update-Card
     } catch { Clear-Card "Waiting for APC: $($_.Exception.Message)" }
     finally { $form.Opacity=1; $timer.Start() }
 })
 [Windows.Forms.Application]::AddMessageFilter($script:navDriver)
-try { [void]$form.ShowDialog() } finally { [Windows.Forms.Application]::RemoveMessageFilter($script:navDriver); Clear-Portrait; Clear-Brand; $timer.Dispose(); $cardHints.Dispose(); foreach ($code215 in $tiles215.Keys) { $awardControls[$labels213[$code215]].Icon.Image=$letters215[$code215] }; foreach ($pic215 in $images215.Values) { $pic215.Dispose() }; foreach ($badge in $awardControls.Values) { $badge.Icon.Image.Dispose() }; $bioArchive.Dispose(); $highlightArchive.Dispose(); $summaryArchive.Dispose(); $rankArchive.Dispose(); $history.Dispose(); $profiles.Dispose(); $honorArchive.Dispose(); $txArchive.Dispose(); $milestones.Dispose(); $post.Dispose(); $voteArchive.Dispose(); $teamCareerArchive.Dispose(); $form.Dispose(); foreach ($pair in $script:zoomFonts.Values) { foreach ($fontItem in $pair) { $fontItem.Dispose() } } }
+try { [void]$form.ShowDialog() } finally { [Windows.Forms.Application]::RemoveMessageFilter($script:navDriver); Clear-Portrait; Clear-Brand; $timer.Dispose(); $cardHints.Dispose(); foreach ($code215 in $tiles215.Keys) { $awardControls[$labels213[$code215]].Icon.Image=$letters215[$code215] }; foreach ($pic215 in $images215.Values) { $pic215.Dispose() }; foreach ($badge in $awardControls.Values) { $badge.Icon.Image.Dispose() }; $bioArchive.Dispose(); if ($script:storyBook220) { $script:storyBook220.Dispose() }; $highlightArchive.Dispose(); $summaryArchive.Dispose(); $rankArchive.Dispose(); $history.Dispose(); $profiles.Dispose(); $honorArchive.Dispose(); $txArchive.Dispose(); $milestones.Dispose(); $post.Dispose(); $voteArchive.Dispose(); $teamCareerArchive.Dispose(); $form.Dispose(); foreach ($pair in $script:zoomFonts.Values) { foreach ($fontItem in $pair) { $fontItem.Dispose() } } }

@@ -1,7 +1,11 @@
 ﻿$ErrorActionPreference='Stop'
 $files=@{
+    'season-stories.zip'='5365e9b05cb458217a0d63528b0b8ec7a605ead0eb595b955f293091e3273a84'
+    'Check Installation.cmd'='9a4a2a3dfe53839412c4ef50652f95045a8d91548c3aa039dd31d11737d2e6e2'
+    'Test-Stability.ps1'='2ffb8c042a0e90acf9aba94f1b0ccbe683b81b4476f03187e0d3d5caae1f6e03'
+    'team-themes.json'='3548321809c693646919f8450204474f9511d4316089e0ddd6bd0a9bb7fd1735'
     'Test-DataFolder.ps1'='b504d802d9b1fac3dbc83ea38dc30bafe64a32a7ed3c6e075653109a75db16fe'
-    'DataFolder.ps1'='5ab5f1e93299d3002d41ca02fc904b568ed294b0f9c452176a4a8c632346a584'
+    'DataFolder.ps1'='dea39d5713df55b962e415a6ea4438f5e891cdb2fedf731e42a1890a250a6765'
     'Trophies.png'='ef7b3bee825911a853b397cd380489ee7eb600240c734c03c6d3809acf93809d'
     'league-titles.json'='b2b41fecc0f50d7800345ad50578add1810eb63785b9357de27f9bac9cc5f320'
     'field-extras.json'='401c40b74de86e8bc4e2115fe21041934733587f9574f2c12fa76572c0205308'
@@ -16,7 +20,7 @@ $files=@{
     'history.zip'='f4372cae7c10b00a6d5c1e40237b094dcb0c849ccc815afd085f42460d45f686'
     'Start.cmd'='669a801b69305cf758560ea5bc74cd0e37d93e4f060135672da66c702102e66a'
     'CardHeading.ps1'='1b1d72f8e42dc36dbb2aa48ec1bcd130517fd2dc71f2b6aba74bccea089f7954'
-    'Card.ps1'='814a999fecf8062a06068838954ed3c7b6b608872973aa1306169ca48dc3eb54'
+    'Card.ps1'='a37f7bbeef4f2523e6f5f1429991e147c1c43e771769944b95e441a54afcc7f9'
     'milestones.zip'='91a102c7c52d6fa149ade766d5cca4d13c31ff2233eb5eb2f3453fca0d6fd62b'
     'honors.zip'='5d8610af5cedad2d0e3a6bf0e16443e1a4d1ae177e0e950f16dc5c3eed5a1479'
     'AwardIcons.png'='02f5dd5688aee46b78fd1753cc30c1b1b2e7138c892cc516f7edaa9d99dc9a77'
@@ -55,8 +59,8 @@ foreach ($n in $files.Keys) {
         $failed++
     }
 }
-if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.1.1 into a separate folder." }
-Write-Output "APCB Historical Player Career Helper 2.1.1 - all $($files.Count) checked files match."
+if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.2.1 into a separate folder." }
+Write-Output "APCB Historical Player Career Helper 2.2.1 - all $($files.Count) checked files match."
 
 
 # Parse the packaged PowerShell files without starting the helper.
@@ -99,3 +103,21 @@ try {
 Write-Output 'PowerShell syntax and transaction examples passed.'
 
 & (Join-Path $PSScriptRoot 'Test-DataFolder.ps1')
+
+& (Join-Path $PSScriptRoot 'Test-Stability.ps1')
+
+$readerNode=$cardTree.Find({param($item) $item -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -eq 'Get-SeasonStory220'},$false)
+. ([scriptblock]::Create($readerNode.Extent.Text))
+$storyTest=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'season-stories.zip'))
+try {
+    $testParser=[Web.Script.Serialization.JavaScriptSerializer]::new()
+    $testLines=@(Get-SeasonStory220 $storyTest $testParser 'mattido01' 1986)
+    if ($testLines.Count -ne 3 -or $testLines[0] -notlike '*656*') { throw 'Mattingly story failed' }
+    if (@(Get-SeasonStory220 $storyTest $testParser 'mattido01' 1981).Count) { throw 'Pre-debut story shown' }
+    $testLines=@(Get-SeasonStory220 $storyTest $testParser 'pitch/clemero02' 1986)
+    if ($testLines[0] -notlike '*won 24, eight more*') { throw 'Clemens story failed' }
+    $testLines=@(Get-SeasonStory220 $storyTest $testParser 'kingmda01' 1977)
+    if ($testLines[1] -notlike '*97 hits*NYN*SDN*CAL*NYA*') { throw 'Split-season story failed' }
+    if (@(Get-SeasonStory220 $storyTest $testParser 'missing-player' 1986).Count) { throw 'Story fallback failed' }
+    Write-Output '5 historical story checks passed.'
+} finally { $storyTest.Dispose() }

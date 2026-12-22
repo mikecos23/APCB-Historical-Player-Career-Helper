@@ -48,6 +48,12 @@ function Set-ApcRoot([string]$NewRoot) {
     $script:identity = ''
     $script:lastKey = ''
     $script:recordStamp = ''
+    $script:verifiedReplay = $null
+    $script:projectionKey = $null
+    $script:projectionNotes1932 = @{}
+    $script:seasonByRecord = @{}
+    $script:placedCard = ''
+    $script:jerseyKey = $null
     $script:peekSelection = ''
     $script:peekToken = ''
     $script:peekEvidence = @{}
@@ -78,14 +84,16 @@ function Select-ApcFolder([string]$Why) {
     } finally { $picker.Dispose() }
 }
 
-function Initialize-ApcFolder {
+function Initialize-ApcFolder([switch]$Quiet) {
     $saved = ''
     try { $saved = [IO.File]::ReadAllText($script:apcPref).Trim() } catch {}
-    if ($saved -and [IO.Path]::IsPathRooted($saved)) {
+    if ($saved -and $saved -match '^(?:[A-Za-z]:[\\/]|\\\\)' -and $saved.IndexOfAny([IO.Path]::GetInvalidPathChars()) -lt 0) {
         try { [void](Read-ApcSeason $saved); Set-ApcRoot $saved; return } catch {}
     }
+    if ($Quiet -and $saved) { return }
     $found = @(Find-ApcRoots (Get-ApcCandidates))
     if ($found.Count -eq 1 -and !$saved) { Set-ApcRoot $found[0]; return }
+    if ($Quiet) { return }
     $reason = if ($saved) { 'Saved folder unavailable.' } elseif ($found.Count) { 'Multiple installations found.' } else { 'No active season found.' }
     Select-ApcFolder $reason
 }
@@ -95,6 +103,7 @@ function Edit-ApcFolder([bool]$Automatic) {
     try {
         if ($Automatic) {
             [IO.File]::Delete($script:apcPref)
+            $script:folderPrompted = $true
             Set-ApcRoot ''
             Initialize-ApcFolder
         } else { Select-ApcFolder 'Choose APC data.' }

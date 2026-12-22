@@ -2,9 +2,17 @@
 
 **A free, unofficial Windows companion for Action! PC Baseball 2027.** Open a player's **Statistics and Ratings** window in the game to see his historical career alongside your replay. The helper follows your player selection, so you can move from a rookie to a veteran without typing names or searching another database.
 
-[**Version 2.1.1 · Release and files**](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.1.1) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
+[**Version 2.2.1 · Release and files**](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.2.1) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
 
-> **Which ZIP do I need?** The complete 2.1.1 build is the 84.7 MiB attachment named `APCB-Historical-Player-Career-Helper-2.1.1-Private.zip`. “Private” is the original build label. **Code → Download ZIP** and the automatic **Source code** downloads contain scripts and documentation only. They cannot run the helper on their own.
+> **Which ZIP do I need?** The complete 2.2.1 build is the 92.2 MiB attachment named `APCB-Historical-Player-Career-Helper-2.2.1-Private.zip`. “Private” is the original build label. **Code → Download ZIP** and the automatic **Source code** downloads contain scripts and documentation only. They cannot run the helper on their own.
+
+## New in 2.2.1
+
+**Historical stories** put the selected season in context. For example, Don Mattingly collected 656 hits from 1984 through 1986. Look for a bold story in **Player Profile** and open **Player bio & honors** for up to three insights where available. Switch between batting and pitching for different perspectives.
+
+Stories use offline historical records through the selected year, including that season’s final results. Toggle **View Options → Historical stories** independently of replay insights. Your preference is saved.
+
+This release also includes the 2.1.2 stability fixes. The helper retries incomplete roster reads, refreshes projections when team or schedule files change, and checks again for a league if you start the helper before APC.
 
 ## Screenshots
 
@@ -65,9 +73,9 @@ Clemens has a 2.14 ERA in the replay against 2.48 in 1986. The comparison also s
 
 You need a Windows PC or Windows virtual machine with Action! PC Baseball 2027 installed, Windows PowerShell and Windows Script Host with VBScript available. The helper is a separate application. The game, purchased seasons, player photos and team logos are not included.
 
-1. Open the [2.1.1 release](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.1.1). Under **Assets**, choose the complete package identified above.
-2. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Use a new writable folder outside the game installation, such as `Documents\APCB Helper\2.1.1`.
-3. Open the extracted folder. Keep the ZIPs **inside** it, including `history.zip` and `profiles.zip`, intact. The complete package needs no separate database import.
+1. Open the [2.2.1 release](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.2.1). Under **Assets**, choose the complete package identified above.
+2. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Use a new writable folder outside the game installation, such as `Documents\APCB Helper\2.2.1`.
+3. Open the extracted folder. Keep the ZIPs **inside** it, including `history.zip`, `profiles.zip` and `season-stories.zip`, intact. The complete package needs no separate database import.
 4. Start Action! PC Baseball 2027 and open your league. Double-click **Start Career Card.vbs** in the helper folder.
 5. Open a player's **Statistics and Ratings** window in APC. The helper should display that player. A waiting window before you select a player is normal.
 
@@ -104,16 +112,16 @@ A dash means a value is unavailable. If the helper cannot verify team games play
 | The player does not appear | Open the player's Statistics and Ratings window. For a mismatch, note the exact name, team, season and league type. |
 | Missing photos or logos | Check the game's local artwork assignments and data location. Historical coverage and available artwork vary. |
 
-To verify an installation, open Windows PowerShell in the extracted folder and run `.\Verify-Data.ps1`. To check the original download, run the following in its download folder.
+Double-click **Check Installation.cmd** in the extracted folder to verify the 46 file checksums and run the included diagnostics. The tests use temporary files and leave your saves alone. To check the original download, run the following in its download folder.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 '.\APCB-Historical-Player-Career-Helper-2.1.1-Private.zip'
+Get-FileHash -Algorithm SHA256 '.\APCB-Historical-Player-Career-Helper-2.2.1-Private.zip'
 ```
 
-Expected SHA-256 for the 88,786,949-byte release asset
+Expected SHA-256 for the 96,687,203-byte release asset
 
 ```text
-dce1a0400e40d08e5db54d589d77efbfefdd8ba1f53c6cf80483a09928c3d7dc
+8485369e02e4c3b0ff8feb02d035ee40092b1cb81f3cf51211d54b2f19ea47c2
 ```
 
 For a bug report, include the helper version, Windows version, player, season, league type and steps to reproduce. Remove personal paths and private information from screenshots or logs. Please leave game files and saves out of public reports.
