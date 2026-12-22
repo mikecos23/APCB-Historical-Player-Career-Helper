@@ -1,5 +1,8 @@
 ﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,System.IO.Compression.FileSystem,System.Web.Extensions
+. (Join-Path $PSScriptRoot 'DataFolder.ps1')
+$script:apcPref = Join-Path $env:LOCALAPPDATA 'APC Career Card\apc-folder.txt'
+$script:apcRoot = ''
 $history = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
 function Read-Entry($name) {
     $reader = [IO.StreamReader]::new($history.GetEntry($name).Open())
@@ -281,7 +284,7 @@ function Get-ReplayColor19([string]$hex19) {
 Set-Palette19 $script:dark19
 $form = New-Object Windows.Forms.Form
 $form.AutoScaleMode = 'None'
-$form.Text = 'APCB Historical Player Career Helper 2.1.0'
+$form.Text = 'APCB Historical Player Career Helper 2.1.1'
 $screen = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
 $form.StartPosition = 'Manual'
 $form.Width = [int]($screen.Width * 0.88)
@@ -3435,7 +3438,18 @@ $viewButton16=New-GridTool 'View Options ▼' 'Replay, career filters, uniforms 
 $viewButton16.Font=$navFont16
 $menus16.Controls.Add($viewButton16)
 $form.Add_FormClosed({ $viewMenu16.Dispose(); $options.Dispose() })
-$settings19=New-GridTool 'Settings' 'Appearance and theme' { Show-Appearance19 }
+$apcMenu=[Windows.Forms.ContextMenuStrip]::new()
+$apcLocation=$apcMenu.Items.Add('APC data folder')
+$apcLocation.Enabled=$false
+$apcMenu.Items.Add('Locate APC Data Folder...').Add_Click({ Edit-ApcFolder $false })
+$apcMenu.Items.Add('Use automatic detection').Add_Click({ Edit-ApcFolder $true })
+[void]$apcMenu.Items.Add('-')
+$apcMenu.Items.Add('Appearance...').Add_Click({ Show-Appearance19 })
+$settings19=New-GridTool 'Settings' 'Appearance and APC data folder' {
+    $apcLocation.Text=if ($script:apcRoot) { $script:apcRoot.Replace('&','&&') } else { 'No folder selected' }
+    $apcMenu.Show($settings19,0,$settings19.Height)
+}
+$form.Add_FormClosed({ $apcMenu.Dispose() })
 $menus16.Controls.Add($settings19)
 foreach ($section219 in @($minusSize,$toggle209,$focusButton,$pinButton,$viewButton16,$settings19)) {
     [Navigation219]::Divider($section219)
@@ -4016,7 +4030,7 @@ function Set-TeamBrand($folder,$year,$codes,$records,$requireClub,$playerName) {
     try {
         $saveDir = [IO.DirectoryInfo]::new($folder)
         $seasons = $saveDir.Parent.FullName
-        $base = $saveDir.Parent.Parent.FullName
+        $base = $script:apcRoot
         $active = [IO.File]::ReadAllBytes((Join-Path $folder 'Teamdata'))
         $at = Find-TeamOffset $active $year $codes $records $requireClub
         if ($at -lt 0 -and $requireClub) { $at = Find-TeamOffset $active $year $codes $null }
@@ -4142,7 +4156,7 @@ function Set-CrossEraLogo194($save194,$year194,$records194) {
         if ($file194 -notmatch '^[^\\/:*?"<>|\x00-\x1f]+\.(png|jpe?g|gif|bmp)$') { return }
         foreach ($local194 in @($true,$false)) {
             foreach ($folder194 in 'TeamLogos','Logos','Team Logos') {
-                $root194=Join-Path $dir194.Parent.Parent.FullName $folder194
+                $root194=Join-Path $script:apcRoot $folder194
                 if ($local194) { $root194=Join-Path $root194 $dir194.Name }
                 $path194=Join-Path $root194 $file194
                 if (![IO.File]::Exists($path194)) { continue }
@@ -4192,7 +4206,7 @@ function Show-PhotoFile($path) {
 }
 function Set-PlayerPortrait($folder,$year,$player,$id,$multipleYears,$multiplePeople,$recordMap) {
     Clear-Portrait
-    $root = 'C:\dksports-data\baseball\PlayerPhotos'
+    $root = Join-Path $script:apcRoot 'PlayerPhotos'
     $save = [IO.Path]::GetFileName($folder.TrimEnd([char]92,[char]47))
     $recordFiles = @($recordMap.Values |
         Where-Object { $_ -match '^[^\\/:*?"<>|]+\.(jpg|jpeg|bmp|png|gif)$' } | Sort-Object -Unique)
@@ -4709,6 +4723,7 @@ function Get-ReplayNarrative($kind,$current,$saved,$real,$played,$length,$known,
 }
 
 function Update-Card {
+    if (!$script:apcRoot) { Clear-Card 'Settings > Locate APC Data Folder to connect your league'; return }
     $game = @(Get-Process -Name Baseball2026,Baseball2027 -ErrorAction SilentlyContinue)
     if ($game.Count -ne 1) { Clear-Card 'Open one APC Baseball session (2026 or 2027)'; return }
     $root = [Windows.Automation.AutomationElement]::RootElement
@@ -4723,8 +4738,7 @@ function Update-Card {
     $players = @($titles | ForEach-Object { if ($_ -match '^(.+?) Statistics and Ratings$') { $Matches[1] } })
     if ($players.Count -ne 1) { $script:peekSelection=''; $script:placedCard=''; Clear-Card 'Open one APC player card'; return }
     $player = $players[0]
-    $setup = [IO.File]::ReadAllBytes('C:\dksports-data\baseball\BaseballSetup.dat')
-    $folder = [Text.Encoding]::Default.GetString($setup,16867,150).Split([char]0)[0].Trim()
+    $folder = Read-ApcSeason $script:apcRoot
     $nameKey = Convert-NameKey $player
     $years = @(Get-PlayerYears $folder $nameKey)
     if (!$years.Count) { Clear-Card "No player-season record found for $player"; return }
@@ -6648,6 +6662,8 @@ $form.Add_Shown({
     try {
         $form.WindowState='Maximized'
         $form.PerformLayout()
+        $form.Opacity=1
+        Initialize-ApcFolder
         Update-Card
     } catch { Clear-Card "Waiting for APC: $($_.Exception.Message)" }
     finally { $form.Opacity=1; $timer.Start() }

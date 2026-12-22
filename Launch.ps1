@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 try {
-    foreach ($name in 'Card.ps1','CardHeading.ps1','history.zip','profiles.zip','teams.json','milestones.zip','honors.zip','transactions.zip','uniforms.json') {
+    foreach ($name in 'Card.ps1','DataFolder.ps1','CardHeading.ps1','history.zip','profiles.zip','teams.json','milestones.zip','honors.zip','transactions.zip','uniforms.json') {
         $path = Join-Path $PSScriptRoot $name
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing required file: $path" }
     }

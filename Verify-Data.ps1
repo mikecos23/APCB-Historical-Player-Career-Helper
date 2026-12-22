@@ -1,5 +1,7 @@
 ﻿$ErrorActionPreference='Stop'
 $files=@{
+    'Test-DataFolder.ps1'='b504d802d9b1fac3dbc83ea38dc30bafe64a32a7ed3c6e075653109a75db16fe'
+    'DataFolder.ps1'='5ab5f1e93299d3002d41ca02fc904b568ed294b0f9c452176a4a8c632346a584'
     'Trophies.png'='ef7b3bee825911a853b397cd380489ee7eb600240c734c03c6d3809acf93809d'
     'league-titles.json'='b2b41fecc0f50d7800345ad50578add1810eb63785b9357de27f9bac9cc5f320'
     'field-extras.json'='401c40b74de86e8bc4e2115fe21041934733587f9574f2c12fa76572c0205308'
@@ -8,13 +10,13 @@ $files=@{
     'uniforms.json'='db3b57b127d232ed0273c0af8b1c07864b459647e69ba7e497e2f70b40a0756b'
     'profiles.zip'='cff4c5d30f453d7c9040b3115a89df7671797bb7504c26e1ee3fee90efe27c3e'
     'league-ranks.zip'='7c9f06627406fcd0e721906f98e7cfd5fad8a90c080ab43ea11c056601da6b36'
-    'Launch.ps1'='9c84858465fad88f87322c3bf3028cc0383ece819ed099ce0102c995fe38af82'
+    'Launch.ps1'='219adb9f42ac29853f05a3e0932533278abd2390f1ef469aa83128ccad57eef9'
     'teams.json'='11d3a3cf91ba8093dc23a73a57ae0ce22c36d6a7c51a2e0e921fc3f7091ea3a5'
     'Retrosheet-credit.txt'='e6e640f9c819fed4e6603d134a9c82ee14421768d5dd86606c71602a71bf9146'
     'history.zip'='f4372cae7c10b00a6d5c1e40237b094dcb0c849ccc815afd085f42460d45f686'
     'Start.cmd'='669a801b69305cf758560ea5bc74cd0e37d93e4f060135672da66c702102e66a'
     'CardHeading.ps1'='1b1d72f8e42dc36dbb2aa48ec1bcd130517fd2dc71f2b6aba74bccea089f7954'
-    'Card.ps1'='d3ccd0e8857aa716b9fdf535455fa87daa23c05dfed2be7693cab90476391605'
+    'Card.ps1'='814a999fecf8062a06068838954ed3c7b6b608872973aa1306169ca48dc3eb54'
     'milestones.zip'='91a102c7c52d6fa149ade766d5cca4d13c31ff2233eb5eb2f3453fca0d6fd62b'
     'honors.zip'='5d8610af5cedad2d0e3a6bf0e16443e1a4d1ae177e0e950f16dc5c3eed5a1479'
     'AwardIcons.png'='02f5dd5688aee46b78fd1753cc30c1b1b2e7138c892cc516f7edaa9d99dc9a77'
@@ -53,8 +55,8 @@ foreach ($n in $files.Keys) {
         $failed++
     }
 }
-if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.1.0 into a separate folder." }
-Write-Output "APCB Historical Player Career Helper 2.1.0 - all $($files.Count) checked files match."
+if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.1.1 into a separate folder." }
+Write-Output "APCB Historical Player Career Helper 2.1.1 - all $($files.Count) checked files match."
 
 
 # Parse the packaged PowerShell files without starting the helper.
@@ -95,3 +97,5 @@ try {
     if ((Format-Date210 '1922-02') -ne 'February 1922') { throw 'Month test failed' }
 } finally { $archive.Dispose() }
 Write-Output 'PowerShell syntax and transaction examples passed.'
+
+& (Join-Path $PSScriptRoot 'Test-DataFolder.ps1')
