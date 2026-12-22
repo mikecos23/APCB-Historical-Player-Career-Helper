@@ -286,7 +286,7 @@ function Get-ReplayColor19([string]$hex19) {
 Set-Palette19 $script:dark19
 $form = New-Object Windows.Forms.Form
 $form.AutoScaleMode = 'None'
-$form.Text = 'APCB Historical Player Career Helper 2.2.1'
+$form.Text = 'APCB Historical Player Career Helper 2.4.2'
 $screen = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
 $form.StartPosition = 'Manual'
 $form.Width = [int]($screen.Width * 0.88)
@@ -1571,6 +1571,17 @@ $grid.Add_CellContentClick({
     if ($url -match '^https://(www\.)?retrosheet\.org/boxesetc/[0-9]{4}/B[A-Za-z0-9]+\.htm$') { Start-Process $url }
 })
 
+function Test-Podium230($finish) {
+    return ([string]$finish -match '^(#|T-)[123]$')
+}
+function Set-DetailColumn230($name) {
+    $detail=$grid.Columns[$name]
+    $detail.DefaultCellStyle.WrapMode='True'
+    $detail.DefaultCellStyle.Alignment='MiddleLeft'
+    $detail.HeaderCell.Style.Alignment='MiddleLeft'
+    $detail.MinimumWidth=150
+    $detail.AutoSizeMode='Fill'
+}
 function Show-Milestones($playerId,$cutoff,$selectedYear) {
     $grid.Columns.Clear()
     foreach ($label in 'Section','Date','Milestone','Career total','Needed','Game detail') {
@@ -1625,6 +1636,10 @@ function Show-Milestones($playerId,$cutoff,$selectedYear) {
             $link = New-Object Windows.Forms.DataGridViewLinkCell
             $link.Value = $item[1]
             $link.Tag = $item[4]
+            $link.LinkColor=$script:theme19.BlueInk
+            $link.VisitedLinkColor=$script:theme19.BlueInk
+            $link.ActiveLinkColor=$script:theme19.Text
+            $link.LinkBehavior='AlwaysUnderline'
             $row.Cells[1] = $link
         }
     }
@@ -2692,6 +2707,12 @@ $highlightCaption.BackColor=$seasonHighlight.BackColor
 $seasonHonor.Visible=$false
 $highlightCaption.Visible=$false
 $storyLine.Font=$facts.Font
+$storyNav222=[Windows.Forms.Label]::new()
+$storyNav222.Font=[Drawing.Font]::new($facts.Font,[Drawing.FontStyle]::Bold)
+$storyNav222.ForeColor=$script:theme19.BlueInk
+$storyNav222.BackColor=$script:theme19.Canvas
+$storyNav222.Cursor=[Windows.Forms.Cursors]::Hand
+$storyNav222.Visible=$false
 $featured221=[Windows.Forms.Label]::new()
 $featured221.Font=[Drawing.Font]::new($facts.Font.FontFamily,[single]($facts.Font.Size*1.08),[Drawing.FontStyle]::Bold,$facts.Font.Unit)
 $featured221.BackColor=$script:theme19.Canvas
@@ -2786,7 +2807,7 @@ $highlightArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 's
 $bioArea=New-Object Windows.Forms.Panel
 $bioArea.Dock='Top'
 $bioArea.Height=0
-foreach ($part in @($highlightCaption,$seasonHighlight,$leagueSummary,$warLine,$summary,$facts,$featured221,$storyLine)) {
+foreach ($part in @($highlightCaption,$seasonHighlight,$leagueSummary,$warLine,$summary,$facts,$storyNav222,$featured221,$storyLine)) {
     $part.Dock='None'
     $part.TextAlign='TopLeft'
     $part.AutoEllipsis=$false
@@ -2898,11 +2919,44 @@ $datesRow.Padding=$physicalRow.Padding
 $featured221.Padding=[Windows.Forms.Padding]::new(10,5,10,3)
 $storyLine.Padding=[Windows.Forms.Padding]::new(10,3,10,2)
 $script:profileOpen206=$false
+function Get-StoryPosition222([int]$position,[int]$step,[int]$count) {
+    if ($count -lt 2) { return 0 }
+    return (($position + $step + $count) % $count)
+}
+function Format-Story222($context) {
+    if (!$context -or !$context.Lines.Count) { return '' }
+    if ($context.Lines.Count -eq 1) { return ('{0}  ·  {1}' -f $context.Year,$context.Lines[0]) }
+    return ('{0}  ·  Story {1} of {2}  ·  Click for next story ›' -f $context.Year,($context.Position+1),$context.Lines.Count)
+}
+function Show-Story222($caption222) {
+    $ctx222=$featured221.Tag
+    $multi222=$ctx222 -and $ctx222.Lines.Count -gt 1
+    $storyNav222.Text=if ($multi222) { $caption222 } else { '' }
+    $storyNav222.Visible=[bool]$multi222
+    $featured221.Text=if ($multi222) { $ctx222.Lines[$ctx222.Position] } else { [string]$caption222 }
+    $featured221.Visible=[bool]$featured221.Text
+}
+function Move-Story222([int]$step) {
+    $context=$featured221.Tag
+    if (!$featured221.Visible -or !$context -or $context.Lines.Count -lt 2) { return }
+    $context.Position=Get-StoryPosition222 $context.Position $step $context.Lines.Count
+    $profileTitle110.Tag.Featured=Format-Story222 $context
+    Show-Story222 $profileTitle110.Tag.Featured
+    Resize-CardHeader
+    $form.PerformLayout()
+    if ($script:gridReady) { Set-GridPins }
+}
+$storyClick222={
+    param($sender222,$event222)
+    if ($event222.Button -eq 'Left') { Move-Story222 1 }
+    elseif ($event222.Button -eq 'Right') { Move-Story222 -1 }
+}
+$featured221.Add_MouseClick($storyClick222)
+$storyNav222.Add_MouseClick($storyClick222)
 function Show-Profile206 {
     $data206=$profileTitle110.Tag
     if (!$data206) { return }
-    $featured221.Text=[string]$data206.Featured
-    $featured221.Visible=[bool]$featured221.Text
+    Show-Story222 $data206.Featured
     $storyLine.Text=if ($script:profileOpen206) { $data206.All } elseif ($data206.Featured) { '' } else { $data206.First }
     $storyLine.Visible=[bool]$storyLine.Text
     $collegeRow.Visible=($data206.School -and ($script:profileOpen206 -or (!$data206.Featured -and !$data206.First)))
@@ -3055,6 +3109,7 @@ $grid.Add_CellPainting({
 $seasonIcons=[ordered]@{}
 $cardHints=[CardHints]::new($grid,$fontPixels)
 $seasonTips=$cardHints.Tips
+$seasonTips.SetToolTip($storyNav222,'Click or press F6 for the next story. Right-click or press Shift+F6 to go back.')
 foreach ($tabKey in $buttons.Keys) {
     $seasonTips.SetToolTip($buttons[$tabKey],"Open $($buttons[$tabKey].Text)")
 }
@@ -3072,6 +3127,20 @@ function Set-GridPins {
     if (!$script:gridReady -or !$grid.Columns.Count -or $grid.ClientSize.Width -lt 10) { return }
     $cols=@($grid.Columns | Where-Object Visible | Sort-Object DisplayIndex)
     $maxPin=[int]($grid.ClientSize.Width*0.55)
+    if ($script:mode -in 'milestones','honors','award voting' -and !$script:measuring230) {
+        $script:measuring230=$true
+        try {
+            foreach ($detail230 in $cols) {
+                if ($detail230.AutoSizeMode -eq 'Fill') {
+                    $detail230.MinimumWidth=8*$script:statBodyFont.Height
+                    if ($detail230.Tag -ne $detail230.Width) {
+                        $detail230.Tag=$detail230.Width
+                        $grid.AutoResizeRows()
+                    }
+                }
+            }
+        } finally { $script:measuring230=$false }
+    }
     $pinCount=0
     foreach ($col in $cols) {
         if ($col.Name -notin 'Season','Age','Team','Opp','Lg','Round','bWAR','Years','Seasons' -or $col.Width -gt $maxPin) { break }
@@ -3272,9 +3341,68 @@ $pinButton=New-GridTool 'Unpin totals' 'Toggle sticky career totals for long tab
     $pinButton.Text=if ($script:pinEnabled) { 'Unpin totals' } else { 'Pin totals' }
     Update-PinnedTotal
 }
+function New-InsightState242($selection,$items,$previous,$source) {
+    $seen=@{}
+    $lines=@(foreach ($item in $items) {
+        if ($item.Text -and !$seen.ContainsKey($item.Text)) {
+            $seen[$item.Text]=$true
+            $item
+        }
+    })
+    if (!$lines.Count) { return }
+    $pos=0
+    $manual=$false
+    if ($previous -and $previous.Manual -and $previous.Selection -eq $selection) {
+        $wanted=$previous.Lines[$previous.Position].Topic
+        for ($i=0;$i -lt $lines.Count;$i++) {
+            if ($lines[$i].Topic -eq $wanted) { $pos=$i; $manual=$true; break }
+        }
+    }
+    return @{Selection=$selection;Lines=$lines;Position=$pos;Manual=$manual;Source=$source}
+}
+function Format-Insight242($state,[int]$step=0) {
+    if (!$state) { return '' }
+    $count=$state.Lines.Count
+    if ($count -eq 1) { return $state.Lines[0].Text }
+    if ($step) {
+        $state.Position=($state.Position+$step+$count)%$count
+        $state.Manual=$true
+    }
+    return ('Replay Insight {0} of {1} · Click for next insight ›   {2}' -f ($state.Position+1),$count,$state.Lines[$state.Position].Text)
+}
+function Show-Insight242([int]$step=0) {
+    $state=$insightLine.Tag
+    $insightLine.Text=Format-Insight242 $state $step
+    $insightLine.Visible=[bool]$state
+    $multi=$state -and $state.Lines.Count -gt 1
+    $insightLine.Cursor=if ($multi) { [Windows.Forms.Cursors]::Hand } else { [Windows.Forms.Cursors]::Default }
+    $tip=$insightLine.Text
+    if ($multi) { $tip+=[Environment]::NewLine+'Click or F7 for next. Right-click or Shift+F7 for previous.' }
+    if ($state) { $tip+=[Environment]::NewLine+$state.Source }
+    $seasonTips.SetToolTip($insightLine,$tip)
+}
+$insightLine.Add_MouseClick({
+    param($sender,$evt)
+    if (!$sender.Tag -or $sender.Tag.Lines.Count -lt 2) { return }
+    if ($evt.Button -eq 'Left') { Show-Insight242 1 }
+    elseif ($evt.Button -eq 'Right') { Show-Insight242 -1 }
+})
+
 $form.KeyPreview=$true
 $form.Add_KeyDown({
     param($sender,$e)
+    if ($e.KeyCode -eq 'F7' -and $insightLine.Visible -and $insightLine.Tag -and $insightLine.Tag.Lines.Count -gt 1 -and
+        ($e.Modifiers -eq [Windows.Forms.Keys]::None -or $e.Modifiers -eq [Windows.Forms.Keys]::Shift)) {
+        $e.SuppressKeyPress=$true
+        if ($e.Shift) { Show-Insight242 -1 } else { Show-Insight242 1 }
+        return
+    }
+    if ($e.KeyCode -eq 'F6' -and $featured221.Visible -and $featured221.Tag -and $featured221.Tag.Lines.Count -gt 1 -and
+        ($e.Modifiers -eq [Windows.Forms.Keys]::None -or $e.Modifiers -eq [Windows.Forms.Keys]::Shift)) {
+        $e.SuppressKeyPress=$true
+        if ($e.Shift) { Move-Story222 -1 } else { Move-Story222 1 }
+        return
+    }
     if ($e.KeyCode -eq 'F4' -and $e.Modifiers -eq [Windows.Forms.Keys]::None -and $script:gridReady -and !$script:focusCard) {
         $e.SuppressKeyPress=$true
         Switch-Details209
@@ -3865,7 +3993,7 @@ function Resize-CardHeader {
                 if ($wide -and $leftBottom -gt 0) { $top=0; $x=$leftWidth+$gap }
                 $span=$width-$x
                 if ($triptych) { $span-=$rightWidth+$gap }
-                $parts=@($profileTitle110,$physicalRow,$datesRow,$facts,$summary,$featured221,$storyLine,$collegeRow)
+                $parts=@($profileTitle110,$physicalRow,$datesRow,$facts,$summary,$storyNav222,$featured221,$storyLine,$collegeRow)
             } else {
                 if ($triptych) {
                     foreach ($plate110 in $plates110) { $plate110.Height=$bottom110-2*$gap }
@@ -4310,6 +4438,7 @@ function Show-HeadingWait($token,$player) {
     }
 }
 function Clear-Card($message) {
+    $insightLine.Tag=$null
     $script:nickPlayerId=''
     $nickChip.Text=''
     $nickChip.Visible=$false
@@ -4344,8 +4473,11 @@ function Clear-Card($message) {
     $replayOnly.Visible=$false
     $showStory.Visible=$false
     foreach ($part in @($physicalRow,$datesRow,$highlightCaption,$seasonHonor)) { $part.Visible=$false }
+    $storyNav222.Visible=$false
     $featured221.Visible=$false
     $featured221.Text=''
+    $featured221.Tag=$null
+    $seasonTips.SetToolTip($featured221,'')
     $storyLine.Visible = $false
     $collegeRow.Visible = $false
     $positionBadge.Visible = $false
@@ -4713,38 +4845,173 @@ function Get-IdentityHeading {
     if ($script:peekEvidence['heading']) { return $script:peekEvidence['heading'] }
     return $text
 }
-function Get-ReplayNarrative($kind,$current,$saved,$real,$played,$length,$known,$sample,$workDone,$baseline,$season) {
+function Get-ReplayMark241($kind,$rows,$fields,$season,$club,$current,$saved,$games,$length,$known,$stage,[switch]$All242) {
+    if (!$current.G -or !$club) { return }
+    # Keep one historical total per year. Never substitute a single stint.
+    $history241=@{}
+    $selected241=0
+    $actual241=$null
+    foreach ($r241 in $rows) {
+        if ([string]$r241[0] -notmatch '^\d{4}$') { continue }
+        $y241=[int]$r241[0]
+        if ($y241 -gt [int]$season) { continue }
+        if ($y241 -eq [int]$season) {
+            $selected241++
+            if ($r241[2] -eq $club) { $actual241=$r241 }
+            if ($club -ne 'Total' -and $r241[2] -ne $club) { return }
+            continue
+        }
+        if (!$history241.ContainsKey($y241) -or $r241[2] -eq 'Total') {
+            $history241[$y241]=$r241
+        } elseif ($history241[$y241][2] -ne 'Total') {
+            # A split year without a combined row cannot establish a reliable high.
+            $history241[$y241]=@('','','Incomplete')
+        }
+    }
+    if (!$selected241 -or !$actual241) { return }
+    $forecast=$known -and $stage -ge 2 -and $games -gt 0 -and $games -lt $length -and $saved.G -gt 0 -and $saved.G -le $games
+    $ended=$known -and $games -gt 0 -and $games -eq $length
+    if ($ended -and $saved.G) { $current=$saved }
+    # Stat, label, proximity, minimum meaningful record, season targets, career targets.
+    if ($kind -eq 'pitching') {
+        $rules241=@(
+            @('W','wins',1,8,@(15,20,25,30),@(100,150,200,250,300,350,400,500)),
+            @('SO','strikeouts',5,75,@(100,150,200,250,300,350,400),@(500,1000,1500,2000,2500,3000,3500,4000,4500,5000,5500)),
+            @('SV','saves',2,10,@(20,30,40,50,60),@(100,200,300,400,500,600))
+        )
+    } else {
+        $rules241=@(
+            @('HR','home runs',2,10,@(20,30,40,50,60,70),@(100,200,300,400,500,600,700)),
+            @('RBI','RBI',5,50,@(100,125,150,175,200),@(500,1000,1500,2000)),
+            @('H','hits',5,100,@(150,200,225,250),@(500,1000,1500,2000,2500,3000,3500,4000)),
+            @('SB','stolen bases',3,15,@(30,40,50,60,80,100,120),@(100,200,300,400,500,600,700,800,900,1000,1200,1400)),
+            @('R','runs',5,60,@(100,125,150),@(500,1000,1500,2000))
+        )
+    }
+    $marks242=[Collections.ArrayList]::new()
+    foreach ($rule241 in $rules241) {
+        $key241,$label241,$near241,$floor241,$seasonMarks241,$careerMarks241=$rule241
+        $idx241=[array]::IndexOf($fields,$key241)
+        if ($idx241 -lt 0 -or [string]$current[$key241] -notmatch '^\d+$') { continue }
+        $now241=[int]$current[$key241]
+        if (!$now241) { continue }
+        $sum241=0
+        $best241=0
+        $bestYear241=0
+        $complete241=$true
+        foreach ($past241 in $history241.Values) {
+            if ($past241[2] -eq 'Incomplete' -or [string]$past241[$idx241] -notmatch '^\d+$') { $complete241=$false; break }
+            $n241=[int]$past241[$idx241]
+            $sum241+=$n241
+            if ($n241 -gt $best241 -or ($n241 -eq $best241 -and [int]$past241[0] -gt $bestYear241)) {
+                $best241=$n241
+                $bestYear241=[int]$past241[0]
+            }
+        }
+        foreach ($career241 in $true,$false) {
+            $amount241=$now241
+            $targets241=$seasonMarks241
+            $scope241="Season replay"
+            $detail241=''
+            if ($career241) {
+                if (!$complete241 -or !$sum241) { continue }
+                $amount241+=$sum241
+                $targets241=$careerMarks241
+                $scope241='Career including replay'
+                $detail241=" ($sum241 prior + $now241 replay)"
+            }
+            foreach ($mark241 in $targets241) {
+                if ($career241 -and $sum241 -ge $mark241) { continue }
+                $left241=$mark241-$amount241
+                if ([Math]::Abs($left241) -gt $near241 -or ($ended -and $left241 -gt 0)) { continue }
+                $priority241=if ($left241 -le 0) { 80 } else { 40 }
+                if ($career241) { $priority241+=10 }
+                if (!$left241) { $priority241+=15 }
+                $priority241-=[Math]::Abs($left241)
+                $score241=$priority241
+                $message241="$scope241 · $amount241 $label241$detail241."
+                if ($left241 -gt 0) { $message241+=" $left241 more to reach $mark241." }
+                elseif ($left241 -lt 0) { $message241+=" Passed $mark241." }
+                else { $message241+=" Milestone reached." }
+                [void]$marks242.Add(@{Topic="target|$career241|$key241|$mark241";Text=$message241;Score=$score241;Order=$marks242.Count})
+            }
+        }
+        if ([string]$actual241[$idx241] -match '^\d+$' -and [int]$actual241[$idx241] -ge $floor241) {
+            $actualCount241=[int]$actual241[$idx241]
+            if ($now241 -ge $actualCount241 -and ($now241-$actualCount241) -le 1) {
+                $score241=65
+                $matched241=if ($now241 -eq $actualCount241) { 'matches' } else { 'surpasses' }
+                $message241="The replay total of $now241 $label241 $matched241 the actual $season total of $actualCount241."
+                [void]$marks242.Add(@{Topic="actual|$key241";Text=$message241;Score=$score241;Order=$marks242.Count})
+            }
+        }
+        if (!$complete241 -or $best241 -lt $floor241) { continue }
+        $over241=$now241-$best241
+        $prior241="the previous single-season high of $best241 ($bestYear241)"
+        if ($over241 -ge 0 -and ($over241 -le $near241 -or $ended)) {
+            $score241=85
+            $verb241=if ($over241) { 'surpasses' } else { 'ties' }
+            $message241="Personal best · The replay total of $now241 $label241 $verb241 $prior241."
+            [void]$marks242.Add(@{Topic="record|$key241";Text=$message241;Score=$score241;Order=$marks242.Count})
+        } elseif (!$ended -and $over241 -lt 0 -and -$over241 -le $near241) {
+            $score241=45
+            $message241="With $now241 $label241 in replay, $(-$over241) more would tie $prior241."
+            [void]$marks242.Add(@{Topic="record|$key241";Text=$message241;Score=$score241;Order=$marks242.Count})
+        } elseif ($forecast -and $over241 -lt 0) {
+            $pace241=Get-ProjectedCount $key241 $saved $games $length
+            if ($pace241 -match '^\d+$' -and [int]$pace241 -gt $best241) {
+                $score241=20
+                $message241="On pace for $pace241 $label241, which would surpass $prior241."
+                [void]$marks242.Add(@{Topic="record|$key241";Text=$message241;Score=$score241;Order=$marks242.Count})
+            }
+        }
+    }
+    $ranked242=@($marks242 | Sort-Object @{Expression={$_.Score};Descending=$true},@{Expression={$_.Order}})
+    if ($All242) { return $ranked242 }
+    if ($ranked242.Count) { return $ranked242[0].Text }
+    return ''
+}
+
+function Get-ReplayNarrative($kind,$current,$saved,$real,$played,$length,$known,$sample,$workDone,$baseline,$season,$extra242=$null) {
     $pitch=($kind -eq 'pitching')
     $unit=if ($pitch) { 'IP' } else { 'AB' }
-    if (!$current.G -and !$workDone) { return '' }
-    if (!$baseline) { return "No matching $season workload is available for this comparison." }
-    $ready=($played -gt 0 -and $saved.G -gt 0 -and $saved.G -le $played)
-    $final=$ready -and $known -and ($played -eq $length)
+    if (!$workDone) { return '' }
+    if ([string]$baseline -notmatch '^\d+$' -or [double]$baseline -le 0) {
+        return "No matching $season workload is available for this comparison."
+    }
+    $ready=($played -gt 0 -and $played -le $length -and $saved.G -gt 0 -and $saved.G -le $played)
+    $final=$ready -and $known -and $played -eq $length
     $volume=if ($pitch) { Get-ComparisonOuts $saved.IP } else { $saved.AB }
     if ($final) { $current=$saved; $workDone=$volume }
-    if (!$workDone) { return '' }
-    $small=($workDone -lt 30 -or ($ready -and !$sample -and !$final))
-    if ($small) {
-        if ($final) { return "The replay ended with just $($current[$unit]) $unit. A rate comparison would rely on a small sample." }
+    if ([double]$workDone -lt 30 -or ($ready -and !$sample -and !$final)) {
+        if ($final) { return "The replay ended with just $($current[$unit]) $unit. The sample is too small for a reliable comparison." }
         return "Only $($current[$unit]) $unit so far. Give the replay more time before judging the season pace."
     }
-    $prefix=if ($final) { 'Finished with' } elseif (!$known) { "At the $length-game benchmark, the estimate is" } elseif ($sample -eq 1) { 'Early pace suggests' } elseif ($sample -eq 3) { 'On track to finish with' } else { 'On pace for' }
+
+    # Only extrapolate established saved totals on a verified schedule.
+    # Never mix a live numerator with the saved workload.
+    $canProject=$ready -and $known -and ($final -or $sample -ge 2) -and $volume -gt 0
     $lead=''
     $context=''
-    $best=0.0
-    $counts=if ($pitch) { 'SO','SV','W','BB' } else { 'HR','RBI','H','SB','BB','SO','R' }
-    $names=@{HR='home runs';RBI='RBI';H='hits';SB='steals';BB='walks';SO='strikeouts';R='runs';W='wins';SV='saves'}
-    if ($pitch) { $names.BB='walks allowed' }
-    if ($ready -and $volume -gt 0) {
+    $loadText=''
+    if ($canProject) {
         $usage=[double]$length*$volume/$played/$baseline
+        $usageGap=[Math]::Abs($usage-1)
+        if ($usageGap -gt 0.10) {
+            $how=if ($usage -gt 1) { 'more' } else { 'fewer' }
+            $loadText=('{0:0.#}% {1} {2}' -f (100*$usageGap),$how,$unit)
+        }
+        $counts=if ($pitch) { 'SO','SV','W','BB' } else { 'HR','RBI','H','SB','BB','SO','R','2B' }
+        $names=@{HR='home runs';RBI='RBI';H='hits';SB='steals';BB='walks';SO='strikeouts';R='runs';W='wins';SV='saves';'2B'='doubles'}
+        if ($pitch) { $names.BB='walks allowed' }
+        $best=0.0
         foreach ($stat in $counts) {
-            if ([string]$real[$stat] -notmatch '^[0-9]+$' -or [double]$real[$stat] -lt 5) { continue }
+            if ([string]$real[$stat] -notmatch '^\d+$' -or [double]$real[$stat] -lt 5 -or [string]$saved[$stat] -notmatch '^\d+$') { continue }
             $target=Get-ProjectedCount $stat $saved $played $length
-            if ($target -notmatch '^[0-9]+$') { continue }
+            if ($target -notmatch '^\d+$') { continue }
             $diff=[double]$target-[double]$real[$stat]
             $gap=[Math]::Abs($diff)
-            $ratio=$gap/[double]$real[$stat]
-            if ($ratio -le 0.10 -or $gap -lt 2) { continue }
+            if ($gap/[double]$real[$stat] -le 0.10 -or $gap -lt 2) { continue }
             $weight=if ($stat -in 'HR','SV' -or ($pitch -and $stat -eq 'SO')) { 2.0 } elseif ($stat -in 'RBI','W','H') { 1.25 } else { 0.8 }
             $score=$weight*$gap/[Math]::Sqrt([double]$real[$stat])
             if ($score -le $best) { continue }
@@ -4752,48 +5019,68 @@ function Get-ReplayNarrative($kind,$current,$saved,$real,$played,$length,$known,
             $side=if ($diff -gt 0) { 'above' } else { 'below' }
             $label=$names[$stat]
             if ($target -eq '1' -and $stat -ne 'RBI') { $label=$label -replace 's( allowed)?$','$1' }
+            $prefix=if ($final) { 'Finished with' } else { 'On pace for' }
             $lead="$prefix $target $label, $gap $side the $season total of $($real[$stat])."
-            $chosenStat=$stat; $equalRate=$stat -notin "W","SV"; $context=""
-            if ($stat -notin 'W','SV') {
-                $per=100.0*([double]$saved[$stat]*$baseline/$volume/[double]$real[$stat]-1)
-                $direction=if ($per -gt 0) { 'higher' } else { 'lower' }
-                $by=if ($pitch) { 'per inning' } else { 'per at-bat' }
-                $paceWord=if ($final) { 'was' } else { 'is' }
-                $amount=if ([Math]::Abs($per) -le 10) { 'within 10% of actual' } else { ('{0:0.#}% {1} than actual' -f [Math]::Abs($per),$direction) }
-                $context="The $stat rate $by $paceWord $amount."
+            $context=''
+            $verb=if ($final) { 'was' } else { 'is' }
+            if ($stat -in 'W','SV') {
+                if ($loadText) {
+                    $loadLabel=if ($final) { 'Final workload' } else { 'Projected workload' }
+                    $context="$loadLabel · $loadText than in $season."
+                }
+                continue
+            }
+            $change=[double]$saved[$stat]*$baseline/$volume/[double]$real[$stat]-1
+            $by=if ($pitch) { 'per nine innings' } else { 'per 600 at-bats' }
+            $direction=if ($change -gt 0) { 'higher' } else { 'lower' }
+            $rateGap=('{0:0.#}% {1}' -f (100*[Math]::Abs($change)),$direction)
+            if ($loadText -and [Math]::Abs($change) -le 0.10) {
+                $context="With $loadText, the $stat rate $verb within 10% of the historical rate."
+            } elseif ($loadText) {
+                $join=if (($usage-1)*$change -lt 0) { 'despite' } else { 'alongside' }
+                $context="The $stat rate $verb $rateGap $join $loadText."
+            } else {
+                $scale=if ($pitch) { 27.0 } else { 600.0 }
+                $context=('{0} {1} · {2:0.0} in replay vs. {3:0.0} in {4}.' -f $stat,$by,($scale*$saved[$stat]/$volume),($scale*$real[$stat]/$baseline),$season)
             }
         }
-        if ([Math]::Abs($usage-1) -gt 0.10) {
-            $how=if ($usage -gt 1) { 'more' } else { 'fewer' }
-            $usageText=('{0:0.#}% {1} {2} than in {3}' -f (100*[Math]::Abs($usage-1)),$how,$unit,$season)
-            if (!$lead) { $lead="$prefix $usageText." }
-            else {
-                $verb=if ($final) { 'Finished with' } else { 'Projected workload is' }
-                $context="$verb $usageText."
-                if ($equalRate) { $context="$verb $usageText, and the $chosenStat rate $by $paceWord $amount." }
-            }
-        }
+        if ($lead -and $null -eq $extra242) { return "$lead $context".Trim() }
     }
+
+    # Rate comparisons can use the live card even without a team schedule.
     $rates=if ($pitch) { 'ERA','WHIP','SO9','BB9' } else { 'OPS','BA','OBP','SLG' }
-    $rateNames=@{ERA='ERA';WHIP='WHIP';SO9='K/9';BB9='BB/9';BA='AVG';OPS='OPS';OBP='OBP';SLG='SLG'}
-    $top=0.0
+    $rateNames=@{ERA='ERA';WHIP='WHIP';SO9='Strikeouts per nine innings';BB9='Walks per nine innings';BA='Batting average';OPS='OPS';OBP='On-base percentage';SLG='Slugging percentage'}
+    $top=-1.0
     $line=''
     foreach ($keyRate in $rates) {
         $v=[string]$current[$keyRate]; $refValue=[string]$real[$keyRate]
         if ($v -notmatch '^[0-9]*[.]?[0-9]+$' -or $refValue -notmatch '^[0-9]*[.]?[0-9]+$') { continue }
-        $dist=[Math]::Abs([double]$v-[double]$refValue)/$script:rateBands[$keyRate]
-        if ($dist -le $top -and $line) { continue }
+        $delta=[double]$v-[double]$refValue
+        $dist=[Math]::Abs($delta)/$script:rateBands[$keyRate]
+        if ($dist -le $top) { continue }
         $top=$dist
-        $tense=if ($final) { 'finished at' } elseif ($sample -eq 1 -or !$ready) { 'so far is' } else { 'stands at' }
+        $tense=if ($final) { 'finished at' } else { 'stands at' }
         $line="$($rateNames[$keyRate]) $tense $v compared with $refValue in $season."
+        if ($dist -ge 1 -and !$pitch) {
+            $points=[Math]::Round(1000*[Math]::Abs($delta))
+            $side=if ($delta -gt 0) { 'above' } else { 'below' }
+            $line="$($rateNames[$keyRate]) $tense $v, $points points $side the $season mark of $refValue."
+        }
     }
-    if (!$lead) {
-        if (!$ready) { return "$line Full-season totals need a verified team game count.".Trim() }
-        if (!$line) { return '' }
-        $lead=$line
-        $context=''
-    } elseif ($line -and (!$context -or ($top -gt 1 -and [Math]::Abs($usage-1) -le 0.10))) { $context=$line }
-    return "$lead $context".Trim()
+    if ($lead) {
+        if ($top -ge 1 -and $line -and !($pitch -and (($context -like 'SO per nine*' -and $line -like 'Strikeouts per nine*') -or ($context -like 'BB per nine*' -and $line -like 'Walks per nine*')))) {
+            $extra242.Rate=$line
+        }
+        return "$lead $context".Trim()
+    }
+    if (!$ready) { return "$line Full-season totals need a verified team game count.".Trim() }
+    if (!$known) { return "$line The table uses a $length-game benchmark because the schedule is unknown.".Trim() }
+    if (!$final -and $sample -lt 2) { return "$line It is still early for a full-season forecast.".Trim() }
+    if ($loadText) {
+        $prefix=if ($final) { 'Finished with' } else { 'On pace for' }
+        return "$prefix $loadText than in $season. $line".Trim()
+    }
+    return $line
 }
 
 function Update-Card {
@@ -5487,14 +5774,28 @@ function Update-Card {
     }
     $highlightKey=if ($script:mode -eq 'pitching' -or ($script:mode -ne 'batting' -and $defaults.ContainsKey("$year|$id"))) { "pitch/$id" } else { $id }
     $featuredText221=''
+    $priorStory222=$featured221.Tag
+    $featured221.Tag=$null
+    $featured221.Cursor=[Windows.Forms.Cursors]::Default
+    $seasonTips.SetToolTip($featured221,'')
     if ($historical220.Checked -and $script:storyBook220) {
         $seasonLines220=@(Get-SeasonStory220 $script:storyBook220 $json $highlightKey $year)
         if ($seasonLines220.Count) {
             $storyRole220=if ($highlightKey -like 'pitch/*') { 'Pitching' } else { 'Batting' }
-            $featuredText221="$year  ·  $($seasonLines220[0])"
+            $selection222="$identity|$highlightKey|$year"
+            $pos222=0
+            if ($priorStory222 -and $priorStory222.Selection -eq $selection222 -and $priorStory222.Position -lt $seasonLines220.Count) {
+                $pos222=$priorStory222.Position
+            }
+            $featured221.Tag=@{ Selection=$selection222; Position=$pos222; Year=$year; Lines=$seasonLines220 }
+            $featuredText221=Format-Story222 $featured221.Tag
+            if ($seasonLines220.Count -gt 1) {
+                $featured221.Cursor=[Windows.Forms.Cursors]::Hand
+                $seasonTips.SetToolTip($featured221,'Click or press F6 for the next story. Right-click or press Shift+F6 to go back.')
+            }
             $break220=[Environment]::NewLine
             $script:profileText="$year in context  ·  $storyRole220" + $break220 +
-                ($seasonLines220 -join $break220) + $break220 +
+                ($seasonLines220 -join ($break220+$break220)) + $break220 +
                 'Based on historical regular-season records through the selected year.' +
                 $break220 + $break220 + $script:profileText
         }
@@ -5867,12 +6168,17 @@ function Update-Card {
                     $live.Height += $t.Panel.Height + 2
                     if ($showStory.Checked) {
                         try {
-                            $insightText=Get-ReplayNarrative $script:mode $stats $savedProjection $actualStats $teamGames $seasonGames $scheduleKnown $storyStage $work $original $year
-                            if ($insightText) {
-                                $insightLine.Text=$insightText
-                                $insightLine.Visible=$true
-                                $seasonTips.SetToolTip($insightLine,($insightText+[Environment]::NewLine+$sourceCaption+[Environment]::NewLine+$projectionTip))
-                            }
+                            $extra242=@{}
+                            $insightText=Get-ReplayNarrative $script:mode $stats $savedProjection $actualStats $teamGames $seasonGames $scheduleKnown $storyStage $work $original $year $extra242
+                            $items242=@()
+                            try {
+                                $items242=@(Get-ReplayMark241 $script:mode $cardRows $historicalColumns[$script:mode] $year $replayTeam $stats $savedProjection $teamGames $seasonGames $scheduleKnown $storyStage -All242)
+                            } catch { Write-Warning ("Replay milestone unavailable - "+$_.Exception.Message) }
+                            if ($insightText) { $items242+=@{Topic='comparison';Text=$insightText} }
+                            if ($extra242.Rate) { $items242+=@{Topic='rate';Text=$extra242.Rate} }
+                            $selection242="$identity|$script:mode|$replayTeam|$projectionRecord"
+                            $insightLine.Tag=New-InsightState242 $selection242 $items242 $insightLine.Tag ($sourceCaption+[Environment]::NewLine+$projectionTip)
+                            Show-Insight242
                         } catch { Write-Warning ("Replay insight unavailable - "+$_.Exception.Message) }
                     }
                 } finally { $t.Panel.ResumeLayout() }
@@ -6136,13 +6442,18 @@ function Update-Card {
         if (!$grid.Rows.Count) { $summary.Text="No recorded postseason $($script:discipline.ToLower()) in the selected years." }
     } elseif ($script:mode -eq 'award voting') {
         $summary.Visible=$true
-        $summary.Text='Historical award voting   ·   Point share is points earned divided by the maximum possible.'
         $grid.Columns.Clear()
         foreach ($col in 'Season','League','Award','Finish','Points','Max points','First-place votes','Point share') {
             [void]$grid.Columns.Add($col,$col)
             $grid.Columns[$col].SortMode='NotSortable'
         }
         $grid.Columns['Award'].DefaultCellStyle.Alignment='MiddleLeft'
+        Set-DetailColumn230 'Award'
+        $grid.Columns['First-place votes'].HeaderText='1st votes'
+        $grid.Columns['First-place votes'].ToolTipText='First-place votes'
+        $grid.Columns['Max points'].HeaderText='Max'
+        $grid.Columns['Max points'].ToolTipText='Maximum possible points'
+        $podium230=0
         $voteEntry=$voteArchive.GetEntry($id)
         if ($voteEntry) {
             $reader=[IO.StreamReader]::new($voteEntry.Open())
@@ -6150,16 +6461,24 @@ function Update-Card {
             foreach ($ballotRow in $ballotRows) {
                 if ([int]$ballotRow[0] -gt $limit) { continue }
                 $rowIndex=$grid.Rows.Add([object[]]$ballotRow)
+                if (Test-Podium230 $ballotRow[3]) {
+                    $podium230++
+                    $finish230=$grid.Rows[$rowIndex].Cells['Finish']
+                    $finish230.Style.Font=$script:statBoldFont
+                    $finish230.Style.ForeColor=$script:theme19.BlueInk
+                    $grid.Rows[$rowIndex].Cells['Award'].Style.Font=$script:statBoldFont
+                }
                 if ([int]$ballotRow[0] -eq $year) {
                     $grid.Rows[$rowIndex].DefaultCellStyle.BackColor=$script:theme19.Current
                 }
             }
         }
         if (!$grid.Rows.Count) { $summary.Text='No recorded award votes for this player in the selected years.' }
+        else { $summary.Text="Top-three finishes: $podium230    ·    Point share = points earned ÷ maximum possible points" }
     } elseif ($script:mode -eq 'honors') {
         $summary.Visible = $true
         $range = if ($scope.Checked) { "Through $year" } else { 'Full career' }
-        $summary.Text = "$range    ·    $($info[2])"
+        $summary.Text = $range
         $grid.Columns.Clear()
         foreach ($col in 'Season','Season team(s)','Honor','Result') {
             [void]$grid.Columns.Add($col,$col)
@@ -6175,7 +6494,20 @@ function Update-Card {
         if ($grid.Rows.Count -gt 1) {
             $grid.Sort($grid.Columns['Season'],[ComponentModel.ListSortDirection]::Descending)
         }
+        Set-DetailColumn230 'Honor'
+        $seasons230=@{}
+        foreach ($honor230 in $grid.Rows) {
+            $season230=[int]$honor230.Cells[0].Value
+            if (!$seasons230.ContainsKey($season230)) {
+                $seasons230[$season230]=$true
+                $honor230.Cells[0].Style.Font=$script:statBoldFont
+                if ($honor230.Index -gt 0) { $grid.Rows[($honor230.Index-1)].DividerHeight=2 }
+            }
+            $honor230.Cells[2].Style.Font=$script:statBoldFont
+            if ($season230 -eq $year) { $honor230.DefaultCellStyle.BackColor=$script:theme19.Current }
+        }
         if (!$grid.Rows.Count) { [void]$grid.Rows.Add([object[]]@('','','No recorded honors in this range','')) }
+        else { $summary.Text="$range    ·    Honors: $($grid.Rows.Count)    ·    Seasons with honors: $($seasons230.Count)" }
     } elseif ($script:mode -eq 'transactions') {
         $summary.Visible = $true
         $summary.Text = 'Historical MLB transactions  ·  Retrosheet archive, 1873–Feb 2022'
@@ -6216,6 +6548,23 @@ function Update-Card {
         $summary.Text = "Milestones · Regular season · Lahman and Retrosheet (see Retrosheet-credit.txt)"
         $summary.Visible = $true
         Show-Milestones $id $limit $year
+        Set-DetailColumn230 'Game detail'
+        $near230=0
+        $reached230=0
+        foreach ($mark230 in $grid.Rows) {
+            if (!$mark230.Cells[0].Value) { continue }
+            $mark230.Cells[2].Style.Font=$script:statBoldFont
+            if ($mark230.Cells[0].Value -eq 'Approaching') {
+                $near230++
+                $mark230.Cells[4].Style.Font=$script:statBoldFont
+                $mark230.Cells[4].Style.BackColor=$script:theme19.Current
+                $mark230.Cells[4].Style.ForeColor=$script:theme19.BlueInk
+            } else {
+                if (!$reached230 -and $near230) { $grid.Rows[($mark230.Index-1)].DividerHeight=3 }
+                $reached230++
+            }
+        }
+        $summary.Text="Approaching: $near230    ·    Reached: $reached230    ·    Regular season    ·    Lahman and Retrosheet (see Retrosheet-credit.txt)" 
     } else {
         [void]$grid.Columns.Add('Awards','Awards')
         $grid.Columns['Awards'].SortMode = 'NotSortable'
@@ -6549,6 +6898,8 @@ $storyLine.BackColor = $script:theme19.Canvas
 $storyLine.ForeColor = $script:theme19.Story
 $featured221.BackColor=$script:theme19.Canvas
 $featured221.ForeColor=$script:theme19.Text
+$storyNav222.ForeColor=$script:theme19.BlueInk
+$storyNav222.BackColor=$script:theme19.Canvas
 $seasonHighlight.BackColor=$script:theme19.Highlight
 $seasonHighlight.ForeColor=$script:theme19.HighlightInk
 $highlightCaption.BackColor=$seasonHighlight.BackColor
