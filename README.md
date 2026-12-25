@@ -2,17 +2,15 @@
 
 **A free, unofficial Windows companion for Action! PC Baseball 2027.** Open a player's **Statistics and Ratings** window in the game to see his historical career alongside your replay. The helper follows your player selection, so you can move from a rookie to a veteran without typing names or searching another database.
 
-[**Version 2.4.2 · Release and files**](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.4.2) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
+[**Version 2.7.6 · Release and files**](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.7.6) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
 
-> **Which ZIP do I need?** The complete 2.4.2 build is the 93.3 MiB attachment named `APCB-Historical-Player-Career-Helper-2.4.2.zip`. **Code → Download ZIP** and the automatic **Source code** downloads contain scripts and documentation only. They cannot run the helper on their own.
+> **Which ZIP do I need?** The complete 2.7.6 build is the 100.3 MiB attachment named `APCB-Historical-Player-Career-Helper-2.7.6.zip`. **Code → Download ZIP** and the automatic **Source code** downloads contain scripts and documentation only. They cannot run the helper on their own.
 
-## New in 2.4.2
+## Changes since 2.4.2
 
-**Replay insights** explain how playing time and production rates affect your season pace. Look below the scoreboard for approaching milestones, personal records and comparisons with the historical season. Career milestones combine earlier historical seasons with your current replay. Forecasts in the commentary require an established sample and a verified schedule.
-
-**Browse insights** by clicking the line or pressing F7. Right-click or press Shift+F7 to go back. When the stats refresh, the helper keeps your selected topic if it is still available. Historical stories in Player Profile have separate controls using F6 and Shift+F6.
-
-**Honors, Award Voting and Milestones** now group awards by year, highlight top-three finishes and show how far a player is from each target. Long names and game details wrap in smaller windows.
+- **2.5** adds optional advanced batting, pitching and fielding columns, a searchable column guide and historical team and player identifiers. The familiar career tables remain the default.
+- **2.6** adds historical league comparisons, estimated OPS+ and ERA+, weighted batting metrics and percentiles for selected AL and NL stats from 1955 through 2025.
+- **2.7** loads profiles on demand, improves display scaling and keyboard access, flags incomplete historical rates and improves player matching in custom leagues. Version 2.7.6 adds 25 regression checks and requires statistical confirmation for the new Senior name fallback.
 
 ## Screenshots
 
@@ -73,8 +71,8 @@ Clemens has a 2.14 ERA in the replay against 2.48 in 1986. The comparison also s
 
 You need a Windows PC or Windows virtual machine with Action! PC Baseball 2027 installed, Windows PowerShell and Windows Script Host with VBScript available. The helper is a separate application. The game, purchased seasons, player photos and team logos are not included.
 
-1. Open the [2.4.2 release](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.4.2). Under **Assets**, choose the complete package identified above.
-2. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Use a new writable folder outside the game installation, such as `Documents\APCB Helper\2.4.2`.
+1. Open the [2.7.6 release](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.7.6). Under **Assets**, choose the complete package identified above.
+2. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Use a new writable folder outside the game installation, such as `Documents\APCB Helper\2.7.6`.
 3. Open the extracted folder. Keep the ZIPs **inside** it, including `history.zip`, `profiles.zip` and `season-stories.zip`, intact. The complete package needs no separate database import.
 4. Start Action! PC Baseball 2027 and open your league. Double-click **Start Career Card.vbs** in the helper folder.
 5. Open a player's **Statistics and Ratings** window in APC. The helper should display that player. A waiting window before you select a player is normal.
@@ -114,16 +112,16 @@ A dash means a value is unavailable. If the helper cannot verify team games play
 | The player does not appear | Open the player's Statistics and Ratings window. For a mismatch, note the exact name, team, season and league type. |
 | Missing photos or logos | Check the game's local artwork assignments and data location. Historical coverage and available artwork vary. |
 
-Double-click **Check Installation.cmd** in the extracted folder to verify the 46 file checksums and run 78 stability and feature checks plus syntax, transaction and folder diagnostics. The tests use temporary files and leave your saves alone. To check the original download, run the following in its download folder.
+Double-click **Check Installation.vbs** (or **Check Installation.cmd**) to verify 55 file checksums and run the bundled diagnostics. The tests use temporary files and leave your saves alone. To check the original download, run the following in its download folder.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 '.\APCB-Historical-Player-Career-Helper-2.4.2.zip'
+Get-FileHash -Algorithm SHA256 '.\APCB-Historical-Player-Career-Helper-2.7.6.zip'
 ```
 
-Expected SHA-256 for the 97,792,169-byte release asset
+Expected SHA-256 for the 105,168,134-byte release asset
 
 ```text
-de93e26f0c18097d64ec9be9ab3865b62aa9decbd8608b9b3b2902aa3dfd8aa3
+17b318417d37e828ef696cbc923eaa0b9292624efe8ed2bf7a2d1aaea1488ab5
 ```
 
 For a bug report, include the helper version, Windows version, player, season, league type and steps to reproduce. Remove personal paths and private information from screenshots or logs. Please leave game files and saves out of public reports.

@@ -1,0 +1,29 @@
+APCB Historical Player Career Helper 2.5.4 | Offline data notes
+
+Lahman Baseball Database (Sean Lahman and SABR, 1871-2025)
+https://sabr.org/lahman-database/
+R package Lahman tables via Rdatasets
+https://github.com/vincentarelbundock/Rdatasets/tree/master/csv/Lahman
+Teams.csv, People.csv and Pitching.csv. Historical Negro Leagues data includes
+material licensed from Seamheads. Review redistribution terms before publication.
+
+Contains information from the Chadwick Bureau Register, made available under
+the Open Data Commons Attribution License (ODC-By) v1.0.
+https://github.com/chadwickbureau/register
+https://opendatacommons.org/licenses/by/1-0/
+Derived subset of data/people-0.csv through data/people-f.csv.
+Only identifiers are retained from the Register. No names or dates of birth
+were used to guess cross-provider links.
+
+team-context.json is keyed by historical year and Lahman team code. Park
+factors are published three-year values, not single-year estimates. They can
+reflect neighboring seasons. No adjusted performance stats are calculated.
+player-links.json is keyed by Lahman playerID. Values contain Baseball-Reference,
+Retrosheet, Chadwick, MLBAM and FanGraphs identifiers followed by opponent
+statistics by year and team. The first two identifiers come from People.
+23,394 unique Register matches through exact Baseball-Reference or Retrosheet
+identifiers. 828 unmatched, 4 ambiguous, 2 conflicting and 42 shared records
+retain Lahman fields only. Existing APC selection logic remains authoritative.
+SH, SF and GIDP are included where available for unique historical pitching
+stints, checked against innings and batters faced when provided. A blank is
+not a zero. Combined and repeated same-team stints are excluded from these tips.

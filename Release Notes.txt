@@ -1,0 +1,253 @@
+APCB Historical Player Career Helper | Release notes
+
+2.7.6 | Regression testing | December 25, 2026
+
+Check Installation includes 25 additional regression checks. They cover
+shared names, player records, team stints, cutoff totals and projections.
+Explicit Sr. or Senior names missing from the historical index can use
+a paired Junior entry to identify a candidate. A matching historical
+stat line is still required. Local season alias overrides take priority.
+
+Windows smoke test after running Check Installation
+1. Launch from a fresh folder. Open 1986 Don Mattingly, then Roger
+   Clemens. Confirm the correct tab opens and the portrait changes.
+2. Check Advanced, return to All Stats and hover over OPS or ERA.
+   Try F6 and F7 when more than one story or replay insight is available.
+3. Toggle the career limit on Nolan Ryan. In 1986, the limited pitching
+   total should be 4,277 strikeouts. Restore your preferred setting.
+4. If available, switch between both 1991 Griffeys. Senior should show
+   85 AB, Junior 548. Check 1977 Dave Kingman for four team stints
+   followed by one Total row with 439 AB and 97 hits.
+5. In a live replay, verify the current player's stats after an event.
+   Cover and uncover the APC card and confirm totals do not revert.
+6. Test Ctrl + comma, F1 and table zoom. Restart to verify saved zoom.
+The file checker cannot exercise live card detection or Windows display.
+
+2.7.5 | Installation and distribution | December 25, 2026
+
+Read Me.txt is the setup and troubleshooting guide. Open it directly
+or from Settings. Check Installation.vbs runs the existing checker
+from a local Windows working directory for shared-folder installs.
+Start.cmd now runs Windows PowerShell directly and keeps a console
+open while the helper runs. Start Career Card.vbs is still window-only.
+Launch checks for incomplete extraction before opening the player card.
+No changes to player matching, stat calculations or historical data.
+
+2.7.4 | Settings and keyboard access
+
+Settings groups Appearance and Table text size above APC data options.
+The six text sizes share the existing A-/A+ preference. View Options
+groups replay, career and player card choices. Existing defaults remain.
+With the helper active press F1 for keyboard help and the full APC path.
+Ctrl + comma opens Settings. Ctrl + Shift + V opens View Options.
+Ctrl + plus or minus changes table text. Ctrl + 0 restores 100%.
+
+2.7.3 | Custom roster matching
+
+Mixed-season and replay lookups recognize city, nickname, full team
+name and club codes. Punctuation and accents are normalized. League
+qualifiers can distinguish clubs in the same city. The roster must
+contain the player's actual APC record number.
+When different seasons remain on one roster, a readable historical
+card line must identify a unique roster record and match the historical
+archive (G/AB/H/HR or W/L/G/GS). Ambiguous matches stay unresolved.
+No save folder naming convention or new settings are required.
+Test custom rosters, a same-city trade and a duplicate-name season.
+The helper reads APC data without modifying the league.
+
+2.7.2 | Historical rate accuracy
+
+Includes the 2.7.1 Bio display correction. Historical batting rows
+with missing sacrifice-fly data can now show OBP* and OPS* on split
+totals and career rows as well as individual team stints. A star
+marks an estimate. Hover to see how many recorded SF were included.
+Unrecorded SF may make these estimates high. Missing HBP or walks
+prevent estimation. The career limit excludes all later stints.
+A conflicting hit breakdown shows a warning on the affected stint.
+Original source numbers are preserved. Hover over blank ERA or WHIP
+for pitchers who recorded no outs. Replay statistics are unchanged.
+
+2.7.1 | Display scaling and readability
+
+Settings, View Options, layouts and density menus share one sizing rule.
+Choose columns, Appearance, Player bio & honors and Edit nicknames
+use the working area and DPI Windows reports when each window opens.
+Reopen a dialog after moving the helper between monitors. Windows or
+Parallels may virtualize DPI. This build keeps the process DPI mode intact.
+The bWAR legend scales with available space at startup. Table zoom and
+the default statistical layout are unchanged.
+
+2.7.0 | Startup and historical data loading
+
+Extract all files together. The profiles archive and biography file
+changed together. Keep 2.6.4 separate for comparison.
+Career notes, origins and personal facts load with the selected player.
+The helper keeps the current player's static profile, WAR, career
+cutoff and percentile records available during refreshes. Switching
+players replaces that cache. Live APC statistics still refresh normally.
+The league rank cache retains up to 40 recent season and stat type pairs.
+No new controls or layout changes.
+
+2.6.4 | Historical percentiles
+
+Hover over historical team rows in Batting or Pitching. Lg shows the
+minimum and qualification status. Original league ranks include a
+different pool and can differ from the new qualified percentiles.
+Batting covers BA, OBP, SLG, OPS, H, HR, R, RBI, SB, BB and doubles.
+Pitching covers W, IP, SO, ERA, WHIP, SO9, BB9, H9 and HR9.
+Higher percentiles are better. Lower ERA, WHIP, BB9, H9 and HR9 rank
+higher. The scale runs from 0 to 100. Tied players share the midpoint
+of their positions. Ranks use unrounded rates, then percentiles round
+to the nearest integer. Teams in the same league share one player
+result. A trade across leagues requires qualifying separately in each.
+
+The helper uses its own playing-time cutoffs for all 20 stats. For
+each AL and NL season from 1955 through 2025, take the median of games
+played by teams in that league, rounded to the nearest game. Hitters
+need 3.1 times that number in estimated PA, rounded down. PA includes
+AB, BB, HBP, SH and SF. Pitchers need one inning per game. Shortened
+seasons use the same method. These are not official title rules.
+Source is the bundled Lahman history.zip. The offline percentiles.zip
+excludes replay, combined, career, team summary and postseason rows.
+
+2.6.3 | Weighted batting estimates
+
+Batting > Advanced shows wOBA beside OPS+. Choose columns offers wOBA,
+wRAA, wRC and wRC+. All four are helper estimates. Exact FanGraphs
+values will differ. Standard and All Stats are unchanged.
+Coverage includes AL and NL team stints from 1955 through 2025.
+No replay, combined season, career or team summary estimates.
+
+Method and sources
+weighted-rates.json uses pooled Lahman batting stints in history.zip.
+For unintentional walks, HBP, singles, doubles, triples and HR we use
+illustrative run values 0.29, 0.31, 0.44, 0.74, 1.01 and 1.39 from
+https://web.stanford.edu/class/stats50/files/STATS_50_Derivation_of_the_wOBA.pdf
+These base values stay fixed across eras. For each league and year,
+D = AB + BB - IBB + HBP + SF. The out cost is total event runs divided
+by D minus the count of successful events (subtract before dividing).
+Scale = (successful events / D) / out cost. Add the out cost to each
+base weight and multiply by scale. wOBA = weighted events / D.
+Estimated PA = D + IBB + SH. wRAA = (wOBA - league wOBA) * PA / scale.
+Baseline = PA * league runs per PA. wRC = baseline + wRAA.
+wRC+ = 100 * wRC / baseline + 100 - Lahman three-year batting park factor.
+League benchmarks include pitchers. Park factors can span adjacent years.
+Background https://library.fangraphs.com/offense/wraa/
+https://library.fangraphs.com/offense/wrc/
+
+2.6.2 | Optional adjusted columns
+
+In Batting or Pitching open the stat layout menu and select Advanced.
+Look beside OPS for OPS+ est. or beside ERA for ERA+ est.
+Choose Columns also lets you search for OPS+ or ERA+ individually.
+The values use the same estimates as the original tooltips.
+Click a column heading to sort. Standard and All Stats are unchanged.
+Replay, combined and career rows stay blank. Team career summaries
+are excluded. ERA- remains available in the ERA tooltip.
+
+2.6.1 | Park-adjusted estimates
+
+Hover over historical OPS or ERA in a regular-season team row.
+100 represents league average. Higher OPS+ and ERA+ are better.
+Lower ERA− is better. Original stats and league comparisons stay visible.
+
+These are helper estimates and may differ from Baseball-Reference.
+League rates include all players. The published three-year Lahman park
+factors may reflect neighboring seasons even with career limits enabled.
+For batting we approximate the effect on OBP and SLG equally using
+s = sqrt(BPF / 100). OPS+ = 100 * ((OBP/lgOBP + SLG/lgSLG) / s - 1).
+For pitching r = ERA / (league ERA * PPF / 100).
+ERA+ = 100 / r and ERA− = 100 * r. Zero ERA has no ERA+.
+All indices use raw counts before rounding. Missing required data,
+zero denominators, combined totals, career and replay rows are skipped.
+
+2.6.0 | Historical league averages
+
+Hover over a regular-season team stint in Batting or Pitching.
+Lg shows runs per team per game. BA, OBP, SLG, OPS, ERA, WHIP, H9, HR9,
+BB9 and SO9 compare the displayed value with its year and league.
+Batting HR, BB and SO compare rates per 100 estimated plate appearances
+(AB + BB + HBP + SH + SF). Differences use the displayed precision.
+Above and below describe the number, so a lower ERA is favorable.
+
+Offline league-rates.json uses pooled Lahman Teams totals and sacrifice
+hits from the batting archive. Each team game counts once. Pitching rates
+use outs recorded. These are unadjusted full-season historical benchmarks.
+Missing inputs suppress the affected comparisons. Historical coverage
+varies. Replay lines, combined totals and career rows have no comparison.
+Try Mattingly 1986 BA, Clemens 1986 ERA and Kingman 1977 AL and NL stints.
+
+2.5.4 | Historical context and identifiers
+
+Hover over a historical Team cell in the season grid for park, record,
+runs and three-year park factors where available. Hover over BF on historical
+pitching rows for opposing sacrifice hits, sacrifice flies and double plays.
+Hover over the Baseball-Reference button to see linked identifiers.
+Settings keeps the enlarged menu text. All new data works offline.
+See Data-sources-254.txt for credits and coverage.
+
+2.5.3 | Searchable column definitions
+
+Open the stats menu and select Choose columns. Type an abbreviation or a word
+such as walks to narrow the list. Clear the search to restore the full list.
+Arrow keys browse descriptions without changing selections. Space toggles a column.
+The count includes checked options hidden by the search. Fixed columns are excluded.
+Apply saves your custom layout for this view. Cancel or Escape leaves it unchanged.
+Hover over column headings for definitions. All Stats retains the original layout.
+No new statistics, database downloads or toolbar buttons are required.
+
+2.5.2 | Advanced fielding
+
+On Fielding, select Advanced for errors per 1,000 chances (E/1K) and
+putouts, assists and double plays per nine innings (PO/9, A/9, DP/9).
+Catcher rows also show SB/9 alongside CS%. Choose columns adds steal
+attempts and passed balls per nine innings caught (Att/9 and PB/9).
+Catcher rates are unavailable in By Team. Hover over headers for formulas.
+Each rate uses that row's own totals, including career and combined rows.
+Missing inputs or zero denominators leave rates blank. Compare similar positions.
+Standard and All Stats keep the existing columns.
+
+2.5.1 | Advanced pitching
+
+On Pitching, choose Advanced to see K-BB%, HR%, ERA-FIP and IP/GS.
+Choose columns also offers H%, HBP% and CG%. Hover over headings for formulas.
+IP/GS is decimal innings and requires all appearances to be starts.
+ERA-FIP uses the displayed values. Replay rows lack FIP, and saved replay
+records may lack hit batters. By Team lacks CG and HBP. Missing rates stay blank.
+All Stats and Standard retain the existing Baseball-Reference-style columns.
+
+2.5.0 | Advanced batting
+
+On Batting, open the stats menu (normally All Stats) and select Advanced.
+All Stats and Standard keep the original columns. Return to either at any time.
+Advanced keeps the slash line and adds PA, ISO, BABIP, BB%, K%, BB/K, XBH and SB%.
+Choose columns also offers AB/HR, XBH%, RC, SecA, PowerSpd and TA.
+Hover over the column headings for definitions. Layout choices are remembered.
+
+PA uses the live card value when available. Otherwise PA is estimated from
+AB + BB + HBP + SH + SF, excluding interference. BB% and K% use the same PA.
+Blank values indicate missing inputs or undefined rates. Career rates use
+historical totals through your selected cutoff. Replay rows remain separate.
+By Team omits PA, BABIP, BB%, K% and TA because its summary lacks inputs.
+Postseason and the replay scoreboard retain their existing formats.
+
+2.4.2 lets you browse replay insights below the replay table.
+Click or press F7 to advance. Right-click or press Shift+F7 to go back.
+Hover for full text and source details. A single insight needs no navigation.
+Live updates keep your selected topic while it remains available.
+F6 and Shift+F6 still control historical stories in the player profile.
+
+2.4.1 adds season targets, historical comparisons and personal highs to Replay insight.
+Cycle through the available insights to see the underlying pace comparison.
+Career including replay adds prior historical seasons to this replay, excluding the
+actual selected season and later years. Individual split stints are excluded.
+Record forecasts require an established sample and a known schedule.
+Highlights reflect current totals and are not stored as an achievement log.
+
+2.4.0 updates the Replay insight line below batting and pitching comparisons.
+Forecasts use saved totals and a verified schedule once the sample is established.
+Live rates can appear sooner. The table still shows estimates for unknown schedules.
+Look for rate comparisons and changes in workload. Hover for the full text and source.
+The Replay insight option is independent of historical stories.
+
+Leave internal ZIP files intact. See https://github.com/mikecos23/APCB-Historical-Player-Career-Helper for controls, installation and credits.

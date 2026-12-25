@@ -1,0 +1,31 @@
+APC Career Card 1.7.4 | Historical WAR audit against 1.7.3
+Baseball-Reference war_daily_bat.txt and war_daily_pitch.txt
+
+The table counts historical team and total rows. Fielding counts one eligible position per team or total. Career and replay lines are excluded.
+Verified means all displayed measures matched the selected source records after rounding. Matching is automated and cannot establish every identity independently.
+
+Finding                        Batting   Pitching   Fielding
+Competing identity                   2         1         1
+Identity uncertain                  98        47        59
+No linked source season           2984       980      2477
+No source role                       0         4         0
+Partial source                      72         0         0
+Repeated team stints               155        42         0
+Source NULL                      13532        18         0
+Split clubs differ                 115        34         0
+Team unresolved                    121        37        93
+Verified                        121244     60873     76497
+
+Added                              347       101       260
+Revised                              8         3         5
+Withheld                           290        90         9
+
+
+WAR-review.csv lists all changed or incomplete rows. SourceID is the selected Baseball-Reference ID. TeamCode is the lookup code. Total uses the season across teams.
+Added, Revised and Withheld refer to rows previously empty, changed with some value retained, and now blank respectively.
+
+IDs were checked against profile links, normalized names and player years. Team aliases were inferred by year from matching games or pitching outs with at least three supporting samples and over 85% agreement. Alternate name-based links outside the two IDs require matching clubs and games or pitching outs. Conflicting claims were ranked or withheld. Review uncertain matches before relying on them.
+No linked source season means no link was found. It does not establish that a player is missing from Baseball-Reference.
+Source NULL and Partial source indicate unavailable measures. No source role means the linked season lacks the requested table.
+Team unresolved and Split clubs differ indicate club mismatches. Totals sum unrounded source values. Repeated team stints are left blank on Batting and Pitching to prevent counting a combined figure twice. Fielding displays team or season dWAR once on the primary position.
+No runtime player lookup changes. No live Windows UI test.

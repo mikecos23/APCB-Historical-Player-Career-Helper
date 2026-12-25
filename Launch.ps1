@@ -1,8 +1,45 @@
 $ErrorActionPreference = 'Stop'
 try {
-    foreach ($name in 'Card.ps1','DataFolder.ps1','CardHeading.ps1','history.zip','profiles.zip','teams.json','milestones.zip','honors.zip','transactions.zip','uniforms.json') {
-        $path = Join-Path $PSScriptRoot $name
-        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing required file: $path" }
+    $required275=@(
+        'AwardIcons.png',
+        'Card.ps1',
+        'CardHeading.ps1',
+        'DataFolder.ps1',
+        'Retrosheet-credit.txt',
+        'award-voting.zip',
+        'bio-extras.json',
+        'bio-notes.zip',
+        'career-teams.zip',
+        'championship-clubs.json',
+        'field-extras.json',
+        'historical-aliases.json',
+        'history.zip',
+        'honors.zip',
+        'league-ranks.zip',
+        'league-rates.json',
+        'league-titles.json',
+        'milestones.zip',
+        'percentiles.zip',
+        'player-links.json',
+        'postseason.zip',
+        'profiles.zip',
+        'rank-summaries.zip',
+        'season-highlights.zip',
+        'team-context.json',
+        'teams.json',
+        'transactions.zip',
+        'two-way-seasons.json',
+        'uniforms.json',
+        'war-hints.json',
+        'weighted-rates.json',
+        'world-series.json'
+    )
+    $bad275=@(foreach ($file275 in $required275) {
+        $path275=Join-Path $PSScriptRoot $file275
+        if (![IO.File]::Exists($path275) -or [IO.FileInfo]::new($path275).Length -eq 0) { $file275 }
+    })
+    if ($bad275.Count) {
+        throw ("Missing or empty files in 2.7.6 - " + ($bad275 -join ', ') + ". Extract the full ZIP into a new folder and run Check Installation.cmd.")
     }
     & (Join-Path $PSScriptRoot 'Card.ps1')
 } catch {

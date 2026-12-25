@@ -1,0 +1,82 @@
+APCB Historical Player Career Helper 2.7.6 | December 25, 2026
+
+GET STARTED IN WINDOWS
+
+1. Extract the downloaded ZIP into a new writable folder. Keep the files
+   together. Leave the smaller ZIP files inside that folder unopened.
+2. Double-click Check Installation.vbs. Wait for "All checks passed."
+   If Windows Script Host is unavailable, use Check Installation.cmd.
+   You can check the package before opening Action! PC Baseball.
+3. Double-click Start Career Card.vbs for a window-only launch.
+   Start.cmd is an alternative that uses Windows PowerShell directly.
+4. Open a season in Action! PC Baseball 2026 or 2027 and open one
+   player's Statistics and Ratings card. The helper follows the card.
+   No separate player search or historical data download is needed.
+
+UPGRADING FROM AN EARLIER BUILD
+
+Close the old helper. Keep its folder until the new build works.
+If you edited nicknames, copy only nickname-overrides.csv from the old
+folder into the fresh installation before launching. Keep a backup if
+you have already edited the new copy. Do not mix scripts or databases
+from different versions. Update desktop shortcuts to the new folder.
+
+Your saved layout, zoom, theme and data folder preferences are shared
+between versions under %LOCALAPPDATA%\APC Career Card. The helper reads
+the selected APC season without modifying your save files.
+
+FINDING THE APC FOLDER
+
+The helper looks for your APC baseball data automatically. If needed,
+choose Settings > Locate APC data folder and select the folder containing
+BaseballSetup.dat, typically C:\dksports-data\baseball. The individual
+season and PlayerPhotos folders are below that level. Use Settings >
+Use automatic detection to clear a manual choice. F1 shows the active path.
+
+USING THE CARD
+
+* All Stats keeps the original career columns. Open the layout menu and
+  choose Advanced for extra metrics or Choose columns for a custom set.
+* Hover over individual historical stats for ranks, league averages or
+  percentiles where available. Hover over Lg for qualification details.
+  Estimates are marked. Blank rates can mean incomplete data or no
+  qualifying opportunities. See Release Notes.txt for calculation details.
+* View Options controls replay rows, the career cutoff and player details.
+  Keep the cutoff on to avoid revealing later career seasons.
+* Settings > Appearance controls themes and WAR shading. Table text size
+  has six choices from 80% to 150%. Press Ctrl + 0 to restore 100%.
+* Press F1 for shortcuts, F4 for details, F6 for the next story and F7
+  for the next replay insight. Hold Shift with F6 or F7 to go back.
+* The historical archives work offline. The optional Baseball-Reference
+  button opens an external website.
+
+TROUBLESHOOTING
+
+Mac shared folder in Parallels
+  Run the launchers from Windows File Explorer. Check Installation.vbs
+  starts the command window in a local Windows directory. If you use
+  the CMD checker directly, Windows may report "UNC paths are not
+  supported." The checker uses the script path. Look for the final
+  result. If access fails, extract the package to a local Windows folder.
+
+A check fails
+  Copy the first error, including its filename and the version. If a
+  file is missing or a checksum differs, extract a fresh copy into an
+  empty folder. A successful installation check does not test live APC.
+
+No window opens
+  Try Start.cmd. Check %LOCALAPPDATA%\APC Career Card\startup.log for
+  the latest error. Review personal folder paths before sharing logs.
+
+No player or ambiguous match
+  Open only one player card. Keep its heading and historical stats visible
+  while selecting a player. For a mixed-season league, open the player's
+  team roster first. Confirm the APC folder with F1. The helper leaves
+  unresolved matches blank when it cannot distinguish two records.
+
+ROLLBACK
+
+Close the new build and start the previous copy from its original folder.
+Keep a copy of any updated nickname-overrides.csv before removing a build.
+Credits and source notes remain in the package. See Release Notes.txt
+for changes since 2.4.0 and the project link.

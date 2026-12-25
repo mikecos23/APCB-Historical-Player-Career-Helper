@@ -33,6 +33,7 @@ If problem <> "" Then
     Else
         problem = problem & vbCrLf & "Could not write the startup log: " & Err.Description
     End If
+    problem = problem & vbCrLf & "Run Check Installation.cmd and see Read Me.txt for help."
     MsgBox problem, vbExclamation, "APC Career Card"
     WScript.Quit 1
 End If
