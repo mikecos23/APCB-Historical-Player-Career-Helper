@@ -1,10 +1,13 @@
 ﻿$ErrorActionPreference='Stop'
 $files=@{
-    'Release Notes.txt'='2f665ee300dd8816e5ed653ccaa8d3e672abf4a450f5f89fcd21d060d189bfde'
-    'Check Installation.vbs'='43a7b7f5498921234c3e4f805f4483bacff4b117e52020dfcc7a713b454029d0'
-    'Read Me.txt'='fcdead840122a1a7373d5191730591c1678847ae84b3840b573564fbc3f16207'
+    'player-games.zip'='c8b70fff5ae7b480e8c01225d52786c8a5b66e4ac3f8f7aacd990bba803804d0'
+    'Games.ps1'='02f1d801c236ff8792b90574a1bc1f5f9d0943f7562f2fcd7ed02362990ada62'
+    'game-logs.zip'='e4577889d4e5ca9ff6fa1ce4ad5a2a333a71fff4e675ae526b5a8772529ea69a'
+    'Release Notes.txt'='c50eb8ab369b581995ed0a5ffeb41f56f40e5742f16cd4a6aafbeceb1ec6f7ec'
+    'Check Installation.vbs'='e26fb0a7fa4d20e75948edb01feb2353a18cf9e8502166eec9844cbd9b2e8be3'
+    'Read Me.txt'='33cc1ec1607189ffd5f77e58883f78aa4a4bdc563f60a8f3446bc0aac5ae39fa'
     'season-stories.zip'='823fe593d3820d97c0a5acf0c39054970cc5adab232fa3d10c519ad9a1c33fe7'
-    'Check Installation.cmd'='66b5515210479807e6536f5f6a6fb028c6bdd4c81bd7fb7a9c431df0958be671'
+    'Check Installation.cmd'='f37e74f2f307133eaf98e62ec729ad5bfe2306d7bd370ff42fbb6fd264ee6e9a'
     'Test-Stability.ps1'='d17bb9860f8ba023d90cc3594068189e8f9d66e8f8751504ca89011a6e7ba7e2'
     'team-themes.json'='3548321809c693646919f8450204474f9511d4316089e0ddd6bd0a9bb7fd1735'
     'Test-DataFolder.ps1'='b504d802d9b1fac3dbc83ea38dc30bafe64a32a7ed3c6e075653109a75db16fe'
@@ -17,13 +20,13 @@ $files=@{
     'uniforms.json'='db3b57b127d232ed0273c0af8b1c07864b459647e69ba7e497e2f70b40a0756b'
     'profiles.zip'='642558fd30db66c811c123f2cac73690a4bb401e604f48333b1aa53aa17517eb'
     'league-ranks.zip'='7c9f06627406fcd0e721906f98e7cfd5fad8a90c080ab43ea11c056601da6b36'
-    'Launch.ps1'='8e3e6a19dce985bb16bf2ce6df86d179d621c96bc90e6e336ae531d906128dd3'
+    'Launch.ps1'='2fd4f9bcbef805a5a1c232fc746d30e922193bd6450e5015df2a8e22893fb456'
     'teams.json'='11d3a3cf91ba8093dc23a73a57ae0ce22c36d6a7c51a2e0e921fc3f7091ea3a5'
-    'Retrosheet-credit.txt'='e6e640f9c819fed4e6603d134a9c82ee14421768d5dd86606c71602a71bf9146'
+    'Retrosheet-credit.txt'='276545b5039439c06b82ee92064884900b779a9bd04e8be3d4001e49660c91fe'
     'history.zip'='f4372cae7c10b00a6d5c1e40237b094dcb0c849ccc815afd085f42460d45f686'
     'Start.cmd'='f674073aeeaf5296bbdb126ba9a3af478520549c48aaa064bc637f829b974e7b'
     'CardHeading.ps1'='1b1d72f8e42dc36dbb2aa48ec1bcd130517fd2dc71f2b6aba74bccea089f7954'
-    'Card.ps1'='b10c1b5f17a884d0e00f68a47b42e5c0e2f5ad13c79ec287f40949d57ee2d80b'
+    'Card.ps1'='9ba8c3e2d0952734cb69b48938d36d8c964eaf441821cf723cb5b2fa4fe4ca30'
     'percentiles.zip'='736dbde8c8b2ae5404a039255ad5485198479ab208ecdc6a998e69b663d97b7e'
     'weighted-rates.json'='55b629d00fef3a09b33ac78106f40f9e887c1577e21b55fd10e06899af2fbd95'
     'league-rates.json'='065d7b5b624a5a37251ff9f67a45a54c4d629a00de3db6badcf389248cc7d639'
@@ -70,8 +73,8 @@ foreach ($n in ($files.Keys | Sort-Object)) {
         $failed++
     }
 }
-if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.7.6 into a separate folder." }
-Write-Output "APCB Historical Player Career Helper 2.7.6 - all $($files.Count) checked files match."
+if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.8.7 into a separate folder." }
+Write-Output "APCB Historical Player Career Helper 2.8.7 - all $($files.Count) checked files match."
 
 
 # Parse the packaged PowerShell files without starting the helper.
@@ -866,3 +869,201 @@ try {
     Assert-Regression276 ((Get-ProjectedCount H @{G=10;H=7} 30 0) -eq '—') 'Unknown schedule'
 } finally { $history276.Dispose() }
 Write-Output "$count276 integrated regression checks passed."
+
+. (Join-Path $PSScriptRoot 'Games.ps1')
+$path280=Join-Path $PSScriptRoot 'game-logs.zip'
+$m280=@(Get-Games280 $path280 1986 'mattd001')
+$c280=@(Get-Games280 $path280 1986 'clemr001')
+if ($m280.Count -ne 162) { throw 'Mattingly starts' }
+if (@($m280 | Where-Object { $_.Date -like '1986-05-11 #*' }).Count -ne 2) { throw 'Doubleheader' }
+if ($c280.Count -ne 33) { throw 'Clemens starts' }
+if (@($c280 | Where-Object { $_.Role -eq 'SP, W' }).Count -ne 24) { throw 'Pitcher wins' }
+if (@($c280 | Where-Object { $_.Role -eq 'SP, L' }).Count -ne 4) { throw 'Pitcher losses' }
+if ($c280[0].Score -ne 'W 7-2' -or $c280[0].Opponent -ne '@ CHA') { throw 'Road score' }
+if ($c280[1].Score -ne 'W 6-2' -or $c280[1].Opponent -ne 'vs KCA') { throw 'Home score' }
+if (@(Get-Games280 $path280 2026 'clemr001').Count) { throw 'Season outside coverage' }
+Write-Output '8 historical game log checks passed.'
+
+if ((Get-TextPixels271 1920 1040 96 ViewOptions) -ne 18) { throw 'View Options at normal scale' }
+if ((Get-TextPixels271 3840 2080 192 ViewOptions) -ne 27) { throw 'View Options at double scale' }
+if ((Get-TextPixels271 1024 700 192 ViewOptions) -ne 16) { throw 'View Options on compact screens' }
+Write-Output '3 View Options scaling checks passed.'
+
+$path282=Join-Path $PSScriptRoot 'player-games.zip'
+$w282=@(Read-Batting282 $path282 1991 'cromw101')
+$m282=@(Read-Batting282 $path282 1986 'mattd001')
+$k282=@(Read-Batting282 $path282 1977 'kingd001')
+if ($w282.Count -ne 69 -or $w282[0].Count -ne 24) { throw 'Cromartie game rows' }
+if ($w282[0][3] -ne 'L 8-9' -or $w282[0][5] -ne '1B') { throw 'Cromartie opening appearance' }
+if (@($w282 | Where-Object { $_[5] -eq 'PH' }).Count -ne 41) { throw 'Cromartie pinch hitting' }
+if ($m282.Count -ne 162) { throw 'Mattingly game rows' }
+if (@($m282 | Where-Object { $_[0] -like '1986-05-11 #*' }).Count -ne 2) { throw 'Batting doubleheader' }
+if (@($k282 | ForEach-Object { $_[1] } | Sort-Object -Unique).Count -ne 4) { throw 'Kingman team changes' }
+if (@(Read-Batting282 $path282 1880 'mattd001').Count) { throw 'Unavailable batting season' }
+foreach ($test282 in @(@{Rows=$m282;Expected=@(677,238,31,113)},@{Rows=$w282;Expected=@(131,41,1,20)},@{Rows=$k282;Expected=@(439,97,26,78)})) {
+    $i282=0
+    foreach ($col282 in 7,9,12,13) {
+        $sum282=0
+        foreach ($line282 in $test282.Rows) { $sum282+=[int]$line282[$col282] }
+        if ($sum282 -ne $test282.Expected[$i282]) { throw "Batting game totals column $col282" }
+        $i282++
+    }
+}
+Write-Output '19 batting game log checks passed.'
+
+try {
+    $firstLog282=Get-BattingBlock282 $path282 1986 mattd001
+    $againLog282=Get-BattingBlock282 $path282 1986 mattd001
+    if (![object]::ReferenceEquals($firstLog282,$againLog282)) { throw 'Game log cache reuse' }
+    foreach ($testYear282 in 1983,1984,1985,1987) {
+        $otherLog282=Get-BattingBlock282 $path282 $testYear282 mattd001
+    }
+    if ($script:logCache282.Blocks.Count -ne 4 -or $script:logCache282.Blocks.ContainsKey('1986/mattd001')) { throw 'Game log cache size' }
+    $reload282=Get-BattingBlock282 $path282 1986 mattd001
+    if ($reload282.Rows.Count -ne 162 -or [object]::ReferenceEquals($reload282,$firstLog282)) { throw 'Game log reload' }
+} finally { Close-BattingCache282 }
+if ($script:logCache282) { throw 'Game log cleanup' }
+Write-Output '4 batting game log cache checks passed.'
+
+try {
+    $c283=(Get-BattingBlock282 $path282 'pitch/1986' 'clemr001').Rows
+    $d283=(Get-BattingBlock282 $path282 'pitch/1986' 'righd001').Rows
+    $e283=(Get-BattingBlock282 $path282 'pitch/1991' 'ecked001').Rows
+    if ($c283.Count -ne 33 -or $c283[0].Count -ne 23) { throw 'Clemens log shape' }
+    if ($c283[0][6] -ne '26' -or $c283[0][3] -ne 'W 7-2') { throw 'Clemens road start' }
+    if (@($c283 | Where-Object { $_[0] -eq '1986-04-29' -and $_[11] -eq '20' -and $_[20] -eq '1' }).Count -ne 1) { throw 'Clemens 20 strikeouts' }
+    if ($d283.Count -ne 74 -or $d283[0][4] -ne 'RP') { throw 'Righetti relief' }
+    if (@($d283 | Where-Object { $_[5] -eq 'SV' }).Count -ne 46) { throw 'Righetti saves' }
+    if (@($d283 | Where-Object { $_[5] -eq 'ND' }).Count -ne 12) { throw 'Righetti non-decisions' }
+    if ($e283.Count -ne 67 -or @($e283 | Where-Object { $_[5] -eq 'SV' }).Count -ne 43) { throw 'Eckersley saves' }
+    foreach ($case283 in @(@{Rows=$c283;Expect=@(762,179,77,70,67,238)},@{Rows=$d283;Expect=@(320,88,31,29,35,83)})) {
+        for ($i283=0;$i283 -lt 6;$i283++) {
+            $sum283=0
+            foreach ($row283 in $case283.Rows) { $sum283+=[int]$row283[6+$i283] }
+            if ($sum283 -ne $case283.Expect[$i283]) { throw "Pitching total $i283" }
+        }
+    }
+    $b283=(Get-BattingBlock282 $path282 1986 mattd001).Rows
+    if ($b283.Count -ne 162 -or $b283[0].Count -ne 24) { throw 'Batting and pitching cache separation' }
+} finally { Close-BattingCache282 }
+Write-Output '20 pitching game log checks passed.'
+
+$source284=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Card.ps1'))
+$code284=[regex]::Match($source284,'(?s)// Begin running lines 284.*?// End running lines 284')
+if (!$code284.Success) { throw 'Running lines calculation missing' }
+if (!('Running284' -as [type])) { Add-Type -TypeDefinition ("using System;" + [Environment]::NewLine + $code284.Value) }
+function Test-Line284($line284,$start284,$expect284) {
+    for ($n284=0;$n284 -lt $expect284.Count;$n284++) {
+        if ([string]$line284[$start284+$n284] -ne [string]$expect284[$n284]) {
+            throw "Running line mismatch at offset $n284 in $($line284[0])"
+        }
+    }
+}
+try {
+    $m284=(Get-BattingBlock282 $path282 1986 mattd001).Rows
+    $b284=[Running284]::Lines([string[][]]$m284,$false)
+    Test-Line284 $b284[0] 24 @('.250','.250','.250','.500')
+    Test-Line284 $b284[-1] 24 @('.352','.394','.573','.967',238,31,113,117,0)
+    $k284=(Get-BattingBlock282 $path282 1977 kingd001).Rows
+    $traded284=[Running284]::Lines([string[][]]$k284,$false)
+    Test-Line284 $traded284[-2] 28 @(97,26,78,47,5)
+    $c284=(Get-BattingBlock282 $path282 'pitch/1986' clemr001).Rows
+    $p284=[Running284]::Lines([string[][]]$c284,$true)
+    Test-Line284 $p284[0] 23 @('1-0','1.04','1.269','8.2',2,0)
+    Test-Line284 $p284[3] 23 @('4-0','1.62','0.960','33.1',39,0)
+    Test-Line284 $p284[-1] 23 @('24-4','2.48','0.969','254.0',238,0,'8.4','2.4')
+    if ($c284[0][6] -ne '26') { throw 'Pitcher cache mutated' }
+    $r284=(Get-BattingBlock282 $path282 'pitch/1986' righd001).Rows
+    $relief284=[Running284]::Lines([string[][]]$r284,$true)
+    Test-Line284 $relief284[-1] 26 @('106.2',83,46)
+    $zero284=[string[][]]::new(1)
+    $zero284[0]=$c284[0].Clone()
+    $zero284[0][6]='0'
+    $zeroLine284=[Running284]::Lines($zero284,$true)
+    Test-Line284 $zeroLine284[0] 24 @('','','0.0')
+    $zero284[0]=$m284[0].Clone()
+    $zero284[0][20]=''
+    $missing284=[Running284]::Lines($zero284,$false)
+    Test-Line284 $missing284[0] 24 @('.250','','.250','')
+} finally { Close-BattingCache282 }
+Write-Output 'Running batting and pitching checks passed.'
+
+# Exercise the same indexed selections and aggregate calculations used by Splits.
+function Test-Selection285($games285,$pitch285,$fields285,$values285,$last285,$dateA285,$dateB285,$count285,$column285,$expected285) {
+    $hits285=[Splits285]::Select([string[][]]$games285,$dateA285,$dateB285,[string[]]$fields285,[string[]]$values285,$last285)
+    if ($hits285.Length -ne $count285) { throw "Split count for $values285 ($dateA285 through $dateB285)" }
+    if ($count285) {
+        $sum285=[Splits285]::Total([string[][]]$games285,$hits285,$pitch285)
+        if ([string]$sum285[$column285] -ne [string]$expected285) { throw "Split total for $values285, column $column285" }
+    }
+}
+try {
+    $mat285=(Get-BattingBlock282 $path282 1986 mattd001).Rows
+    $cle285=(Get-BattingBlock282 $path282 'pitch/1986' clemr001).Rows
+    $rig285=(Get-BattingBlock282 $path282 'pitch/1986' righd001).Rows
+    $kin285=(Get-BattingBlock282 $path282 1977 kingd001).Rows
+    Test-Selection285 $mat285 $false Month '1986-04' 0 '1986-01-01' '1986-12-31' 20 24 '.268'
+    Test-Selection285 $mat285 $false 'Home / away' Home 0 '1986-01-01' '1986-12-31' 80 9 107
+    Test-Selection285 $mat285 $false @('Opponent','Home / away') @('KCA','Home') 0 '1986-01-01' '1986-12-31' 6 7 23
+    Test-Selection285 $mat285 $false Half First 0 '1986-01-01' '1986-12-31' 89 9 130
+    Test-Selection285 $mat285 $false Half Second 0 '1986-01-01' '1986-12-31' 73 9 108
+    Test-Selection285 $mat285 $false Month '' 7 '1986-01-01' '1986-12-31' 7 12 2
+    Test-Selection285 $mat285 $false Month '' 0 '1986-05-11' '1986-05-11' 2 9 3
+    Test-Selection285 $mat285 $false Month '' 0 '1986-06-01' '1986-05-01' 0 9 0
+    Test-Selection285 $cle285 $true Role Start 0 '1986-04-01' '1986-04-30' 4 24 '1.62'
+    Test-Selection285 $cle285 $true Role Relief 0 '1986-01-01' '1986-12-31' 0 6 0
+    Test-Selection285 $rig285 $true Role Relief 0 '1986-01-01' '1986-12-31' 74 6 '106.2'
+    Test-Selection285 $kin285 $false Club NYA 0 '1977-01-01' '1977-12-31' 8 0 'Log total'
+    if ([Splits285]::Cut('2020') -ne '2020-07-01') { throw 'Calendar half fallback' }
+} finally { Close-BattingCache282 }
+Write-Output '13 game log split checks passed.'
+
+try {
+    $mat286=(Get-BattingBlock282 $path282 1986 mattd001).Rows
+    $run286=[Highlights286]::Longest([string[][]]$mat286,'Hitting')
+    if ($run286[0] -ne 24 -or $mat286[$run286[1]][0] -ne '1986-08-30 #2' -or $mat286[$run286[2]][0] -ne '1986-09-26') { throw 'Mattingly doubleheader streak' }
+    if (([Highlights286]::Longest([string[][]]$mat286,'On base'))[0] -ne 33) { throw 'Mattingly on base' }
+    $puck286=(Get-BattingBlock282 $path282 1986 puckk001).Rows
+    $cycle286=@($puck286 | Where-Object { $_[0] -eq '1986-08-01' })
+    if ([Highlights286]::Feat([string[]]$cycle286[0],$false) -notlike '*Cycle*') { throw 'Puckett cycle' }
+    $cle286=(Get-BattingBlock282 $path282 'pitch/1986' clemr001).Rows
+    if (([Highlights286]::Longest([string[][]]$cle286,'Winning decisions'))[0] -ne 14) { throw 'Clemens winning decisions' }
+    if ([Highlights286]::Score([string[]]$cle286[3]) -ne 97) { throw 'Clemens Game Score' }
+    $ry286=(Get-BattingBlock282 $path282 'pitch/1991' ryann001).Rows
+    $no286=@($ry286 | Where-Object { $_[0] -eq '1991-05-01' })
+    if ([Highlights286]::Feat([string[]]$no286[0],$true) -notlike 'No-hitter*') { throw 'Ryan no-hitter' }
+    $w286=(Get-BattingBlock282 $path282 'pitch/1998' welld001).Rows
+    $perf286=@($w286 | Where-Object { $_[0] -eq '1998-05-17' })
+    if ([Highlights286]::Feat([string[]]$perf286[0],$true) -notlike 'Perfect game*') { throw 'Wells perfect game' }
+    $fake286=$perf286[0].Clone()
+    $fake286[6]='24'
+    if ([Highlights286]::Feat([string[]]$fake286,$true) -match 'Perfect game|No-hitter') { throw 'Short start' }
+    $fake286[4]='RP'
+    if ($null -ne [Highlights286]::Score([string[]]$fake286)) { throw 'Reliever Game Score' }
+    if (([Highlights286]::Build([string[][]]$mat286,$false)).Length -lt 3) { throw 'Season highlights' }
+} finally { Close-BattingCache282 }
+Write-Output '10 historical highlight and streak checks passed.'
+
+try {
+    $normal287=Get-BattingBlock282 $path282 1986 mattd001
+    if (!$normal287.Reliable -or $normal287.Note -ne '6 season totals match') { throw 'Season match label' }
+    $index287=$script:logCache282.IndexMap
+    $difference287=Get-BattingBlock282 $path282 'pitch/1986' frazg001
+    if ($difference287.Note -notlike '*(ER)*' -or $difference287.Rows.Count -ne 50) { throw 'Earned run discrepancy' }
+    if (![object]::ReferenceEquals($index287,$script:logCache282.IndexMap)) { throw 'Shared year index' }
+    $gap287=Get-BattingBlock282 $path282 1981 sofir101
+    if ($gap287.Reliable -or $gap287.Rows.Count -ne 42 -or $gap287.Note -notlike '*41 games*') { throw 'Game count difference' }
+    $same287=Get-BattingBlock282 $path282 'pitch/2019' diekj001
+    if ($same287.Reliable -or $same287.Note -notlike '*Same-day*') { throw 'Same day warning' }
+    $missing287=Get-BattingBlock282 $path282 1986 notaplayer
+    if ($missing287.Rows.Count -or $missing287.Reliable) { throw 'Missing player index' }
+    $after287=Get-BattingBlock282 $path282 1986 mattd001
+    if ($after287.Rows.Count -ne 162) { throw 'Year switch' }
+    $all287=[Running284]::Lines([string[][]]$after287.Rows,$false)
+    $part287=[Splits285]::Total([string[][]]$after287.Rows,[int[]](0..19),$false)
+    if ($part287[24] -ne $all287[19][24] -or $part287[9] -ne 22) { throw 'Selected batting totals' }
+    $pitch287=(Get-BattingBlock282 $path282 'pitch/1986' clemr001).Rows
+    $pTotal287=[Splits285]::Total([string[][]]$pitch287,[int[]](0..3),$true)
+    if ($pTotal287[6] -ne '33.1' -or $pTotal287[24] -ne '1.62' -or $pTotal287[23] -ne '4-0') { throw 'Selected pitching totals' }
+} finally { Close-BattingCache282 }
+Write-Output '9 coverage, index and split checks passed.'

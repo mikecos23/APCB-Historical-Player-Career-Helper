@@ -1,6 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,System.IO.Compression.FileSystem,System.Web.Extensions
 . (Join-Path $PSScriptRoot 'DataFolder.ps1')
+. (Join-Path $PSScriptRoot 'Games.ps1')
 $script:apcPref = Join-Path $env:LOCALAPPDATA 'APC Career Card\apc-folder.txt'
 $script:apcRoot = ''
 $script:nextFolderCheck = [DateTime]::MinValue
@@ -294,6 +295,11 @@ function Get-TextPixels271([int]$w271,[int]$h271,[double]$dpi271,[string]$kind27
     $target271=[Math]::Max(17.0*$scale271,($h271/71.0))
     $cap271=[Math]::Min(($w271/34.0),(($h271-64)/29.0))
     switch ($kind271) {
+        'ViewOptions' {
+            # Match table scale on high-density displays and leave room for all options.
+            $target271=[Math]::Max(18.0,[Math]::Min($target271,($h271/76.0)))
+            $cap271=[Math]::Min(($w271/32.0),($h271/42.0))
+        }
         'Menu' {
             $target271=[Math]::Max($target271,1.45*[Math]::Max(20.0,[Math]::Round($h271/95.0)))
             $cap271=[Math]::Min(($w271/24.0),($h271/23.0))
@@ -321,8 +327,8 @@ function Get-DialogFont271($kind271) {
     }
     return $script:fonts271[$px271]
 }
-function Set-Popup271($popup271) {
-    $font271=Get-DialogFont271 Menu
+function Set-Popup271($popup271,$kind281='Menu') {
+    $font271=Get-DialogFont271 $kind281
     $gap271=[int][Math]::Round($font271.Size*0.23)
     $pad271=[Windows.Forms.Padding]::new($gap271,$gap271,(2*$gap271),$gap271)
     $popup271.SuspendLayout()
@@ -339,7 +345,7 @@ function Set-Popup271($popup271) {
 
 $form = New-Object Windows.Forms.Form
 $form.AutoScaleMode = 'None'
-$form.Text = 'APCB Historical Player Career Helper 2.7.6'
+$form.Text = 'APCB Historical Player Career Helper 2.8.7'
 $screen = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
 $form.StartPosition = 'Manual'
 $form.Width = [int]($screen.Width * 0.88)
@@ -925,7 +931,531 @@ public sealed class CareerNavigation : IMessageFilter {
           catch (ArgumentException) { return false; }
     }
 }
+// Begin running lines 284
+public static class Running284 {
+    private static string Rate(decimal? value, int digits, bool trim) {
+        if (!value.HasValue) return null;
+        string s = Math.Round(value.Value,digits,MidpointRounding.ToEven)
+            .ToString("F"+digits,System.Globalization.CultureInfo.InvariantCulture);
+        return trim && s.StartsWith("0.") ? s.Substring(1) : s;
+    }
+    public static string IP(int outs) {
+        return (outs/3).ToString()+"."+(outs%3).ToString();
+    }
+    // Input is a single player's chronological season. Never modify cached strings.
+    public static object[][] Lines(string[][] games, bool pitching) {
+        return Calculate287(games,pitching,false);
+    }
+    public static object[][] Calculate287(string[][] games, bool pitching, bool totalsOnly) {
+        int original=pitching ? 23 : 24;
+        int width=original+(pitching ? 8 : 9);
+        var result=new object[totalsOnly ? 1 : games.Length+1][];
+        var total=new object[width];
+        total[0]="Log total";
+        int?[] n=new int?[original];
+        for(int j=6;j<original-1;j++) n[j]=0;
+        int w=0,l=0,sv=0;
+        for(int i=0;i<games.Length;i++) {
+            string[] data=games[i];
+            bool emit=!totalsOnly || i==games.Length-1;
+            for(int j=6;j<original-1;j++) {
+                int val;
+                if (Int32.TryParse(data[j],out val)) n[j]+=val;
+                else n[j]=null;
+                total[j]=n[j];
+            }
+            if (pitching) {
+                foreach(string dec in data[5].Split('/')) {
+                    if(dec=="W") w++;
+                    if(dec=="L") l++;
+                    if(dec=="SV") sv++;
+                }
+            }
+            if(!emit) continue;
+            int k=original;
+            var row=new object[width];
+            Array.Copy(data,row,original);
+            if(pitching) {
+                int outs;
+                if(Int32.TryParse(data[6],out outs)) row[6]=IP(outs);
+                decimal? divisor=n[6]>0 ? (decimal?)n[6] : null;
+                total[4]=sv+" SV";
+                total[5]=row[k++]=w+"-"+l;
+                row[k++]=Rate(27m*n[9]/divisor,2,false);
+                row[k++]=Rate(3m*(n[7]+n[10])/divisor,3,false);
+                total[6]=row[k++]=n[6].HasValue ? IP(n[6].Value) : null;
+                row[k++]=n[11];
+                row[k++]=sv;
+                row[k++]=Rate(27m*n[11]/divisor,1,false);
+                row[k++]=Rate(27m*n[10]/divisor,1,false);
+            } else {
+                decimal? ab=n[7]>0 ? (decimal?)n[7] : null;
+                int? denom=n[7]+n[14]+n[18]+n[20];
+                decimal? obp=denom>0 ? (decimal?)(n[9]+n[14]+n[18])/denom : null;
+                decimal? slg=(n[9]+n[10]+2*n[11]+3*n[12])/ab;
+                row[k++]=Rate(n[9]/ab,3,true);
+                row[k++]=Rate(obp,3,true);
+                row[k++]=Rate(slg,3,true);
+                row[k++]=Rate(obp+slg,3,true);
+                row[k++]=n[9]; row[k++]=n[12]; row[k++]=n[13];
+                row[k++]=n[8]; row[k++]=n[16];
+            }
+            if(!totalsOnly) result[i]=row;
+            Array.Copy(row,original,total,original,width-original);
+        }
+        result[result.Length-1]=total;
+        return result;
+    }
+}
+public static class Splits285 {
+    private const string Breaks="1933-07-06|1934-07-10|1935-07-08|1936-07-07|1937-07-07|1938-07-06|1939-07-11|1940-07-09|1941-07-08|1942-07-06|1943-07-13|1944-07-11|1946-07-09|1947-07-08|1948-07-13|1949-07-12|1950-07-11|1951-07-10|1952-07-08|1953-07-14|1954-07-13|1955-07-12|1956-07-10|1957-07-09|1958-07-08|1959-07-07|1960-07-11|1961-07-11|1962-07-10|1963-07-09|1964-07-07|1965-07-13|1966-07-12|1967-07-11|1968-07-09|1969-07-23|1970-07-14|1971-07-13|1972-07-25|1973-07-24|1974-07-23|1975-07-15|1976-07-13|1977-07-19|1978-07-11|1979-07-17|1980-07-08|1981-08-09|1982-07-13|1983-07-06|1984-07-10|1985-07-16|1986-07-15|1987-07-14|1988-07-12|1989-07-11|1990-07-10|1991-07-09|1992-07-14|1993-07-13|1994-07-12|1995-07-11|1996-07-09|1997-07-08|1998-07-07|1999-07-13|2000-07-11|2001-07-10|2002-07-09|2003-07-15|2004-07-13|2005-07-12|2006-07-11|2007-07-10|2008-07-15|2009-07-14|2010-07-13|2011-07-12|2012-07-10|2013-07-16|2014-07-15|2015-07-14|2016-07-12|2017-07-11|2018-07-17|2019-07-09|2021-07-13|2022-07-19|2023-07-11|2024-07-16|2025-07-15";
+    public static string Cut(string year) {
+        int i=Breaks.IndexOf(year+"-",StringComparison.Ordinal);
+        return i<0 ? year+"-07-01" : Breaks.Substring(i,10);
+    }
+    public static bool HasBreak(string year) {
+        return Breaks.Contains(year+"-");
+    }
+    public static string Key(string[] r,string by) {
+        switch(by) {
+            case "Month": return r[0].Substring(0,7);
+            case "Home / away": return r[2].StartsWith("@ ") ? "Away" : "Home";
+            case "Opponent": return r[2].Substring(r[2].IndexOf(' ')+1);
+            case "Club": return r[1];
+            case "Park": return r[r.Length-1]=="" ? "Unknown" : r[r.Length-1];
+            case "Half": return String.CompareOrdinal(r[0].Substring(0,10),Cut(r[0].Substring(0,4)))<0 ? "First" : "Second";
+            case "Role": return r[4]=="SP" ? "Start" : r[4]=="RP" ? "Relief" : "Unknown";
+            default: return r[0];
+        }
+    }
+    public static int[] Select(string[][] games,string from,string to,string[] fields,string[] filters,int recent) {
+        var selected=new System.Collections.Generic.List<int>();
+        for(int i=0;i<games.Length;i++) {
+            string date=games[i][0].Substring(0,10);
+            if(String.CompareOrdinal(date,from)<0 || String.CompareOrdinal(date,to)>0) continue;
+            int j=0;
+            for(;j<fields.Length;j++)
+                if(filters[j]!="" && Key(games[i],fields[j])!=filters[j]) break;
+            if(j==fields.Length) selected.Add(i);
+        }
+        if(recent>0 && selected.Count>recent) selected.RemoveRange(0,selected.Count-recent);
+        return selected.ToArray();
+    }
+    public static object[] Total(string[][] games,int[] indexes,bool pitch) {
+        if(indexes.Length==0) return null;
+        string[][] subset=new string[indexes.Length][];
+        for(int i=0;i<subset.Length;i++) subset[i]=games[indexes[i]];
+        return Running284.Calculate287(subset,pitch,true)[0];
+    }
+}
+public static class Highlights286 {
+    static int N(string[] row,int j) {
+        int v;
+        return Int32.TryParse(row[j],out v) ? v : -1;
+    }
+    static string V(string[] r,int j) { return N(r,j)<0 ? "?" : r[j]; }
+    // Original Bill James Game Score. IP in the archive is an out count.
+    public static int? Score(string[] r) {
+        if(r[4]!="SP") return null;
+        for(int j=6;j<=11;j++) if(N(r,j)<0) return null;
+        int outs=N(r,6);
+        return 50+outs+2*Math.Max(0,outs/3-4)+N(r,11)-2*(N(r,7)+N(r,8)+N(r,9))-N(r,10);
+    }
+    // MLB regular-season perfect games in the archive's date range.
+    const string PerfectDates="1904-05-05 1908-10-02 1922-04-30 1964-06-21 1965-09-09 1968-05-08 1981-05-15 1984-09-30 1988-09-16 1991-07-28 1994-07-28 1998-05-17 1999-07-18 2004-05-18 2009-07-23 2010-05-09 2010-05-29 2012-04-21 2012-06-13 2012-08-15 2023-06-28";
+    public static string Feat(string[] r,bool pitch) {
+        var tags=new System.Collections.Generic.List<string>();
+        if(pitch) {
+            bool cg=r[4]=="SP" && N(r,20)==1;
+            if(cg && N(r,6)>=27 && N(r,7)==0) {
+                bool perfect=N(r,6)==27 && N(r,13)==27 && N(r,8)==0 && N(r,10)==0 &&
+                    N(r,15)==0 && PerfectDates.Contains(r[0].Substring(0,10));
+                tags.Add(perfect ? "Perfect game" : "No-hitter");
+            } else if(cg && N(r,8)==0) tags.Add("Shutout");
+            if(N(r,11)>=10) tags.Add(r[11]+" SO");
+            if(Score(r)>=80) tags.Add("Game Score 80+");
+            if(r[4]=="RP" && N(r,11)>=5 && N(r,8)==0) tags.Add("Scoreless relief");
+        } else {
+            int h=N(r,9),d=N(r,10),t=N(r,11),hr=N(r,12);
+            if(d>0 && t>0 && hr>0 && h>d+t+hr) tags.Add("Cycle");
+            if(h>=4) tags.Add(h+" hits");
+            if(hr>=2) tags.Add(hr+" HR");
+            if(N(r,13)>=5) tags.Add(r[13]+" RBI");
+            if(N(r,16)>=2) tags.Add(r[16]+" SB");
+        }
+        return String.Join(", ",tags.ToArray());
+    }
+    // 1 advances, 0 is neutral, -1 ends the run. Never bridge unknown outcomes.
+    static int Step(string[] r,string kind) {
+        if(kind=="Winning decisions") return r[5].Contains("W") ? 1 : r[5]=="L" || r[5]=="" ? -1 : 0;
+        if(kind=="Scoreless outings") return N(r,8)==0 ? 1 : -1;
+        if(N(r,9)>0) return 1;
+        if(kind=="On base" && (N(r,14)>0 || N(r,18)>0)) return 1;
+        if(N(r,6)==0) return 0;
+        if(N(r,9)<0 || N(r,7)!=0 || N(r,20)>0) return -1;
+        if(kind=="On base" && (N(r,14)!=0 || N(r,18)!=0)) return -1;
+        if(N(r,20)==0 || (N(r,6)>0 && N(r,6)==N(r,14)+N(r,18)+N(r,19))) return 0;
+        return -1;
+    }
+    public static int[] Longest(string[][] rows,string kind) {
+        int first=0,len=0;
+        int[] best={0,0,0};
+        for(int i=0;i<rows.Length;i++) {
+            int step=Step(rows[i],kind);
+            if(step<0) len=0;
+            if(step!=1) continue;
+            if(len==0) first=i;
+            if(++len>best[0]) { best[0]=len; best[1]=first; best[2]=i; }
+        }
+        return best;
+    }
+    static int? Bases(string[] r) {
+        for(int j=9;j<=12;j++) if(N(r,j)<0) return null;
+        return N(r,9)+N(r,10)+2*N(r,11)+3*N(r,12);
+    }
+    public static string[][] Build(string[][] rows,bool pitch) {
+        var output=new System.Collections.Generic.List<string[]>();
+        string[] kinds=pitch ? new string[]{"Winning decisions","Scoreless outings"} : new string[]{"Hitting","On base"};
+        foreach(string kind in kinds) {
+            int[] run=Longest(rows,kind);
+            if(run[0]>=2) output.Add(new string[]{rows[run[1]][0],rows[run[2]][0],kind,"","",run[0]+(kind=="Winning decisions" ? " consecutive wins" : " games"),""});
+        }
+        int? best=null;
+        foreach(string[] r in rows) {
+            int? value=pitch ? Score(r) : Bases(r);
+            if(value.HasValue && (!best.HasValue || value>best)) best=value;
+        }
+        for(int i=0;i<rows.Length;i++) {
+            string[] r=rows[i];
+            string tag=Feat(r,pitch);
+            int? value=pitch ? Score(r) : Bases(r);
+            if(value.HasValue && value==best && (pitch || value>0))
+                tag=(pitch ? "Top start" : "Most total bases")+(tag.Length>0 ? ", "+tag : "");
+            if(tag.Length==0) continue;
+            string line=pitch ? (N(r,6)<0 ? "?" : Running284.IP(N(r,6)))+" IP, "+V(r,7)+" H, "+V(r,9)+" ER, "+V(r,10)+" BB, "+V(r,11)+" SO" :
+                V(r,9)+" for "+V(r,7)+", "+V(r,8)+" R, "+V(r,12)+" HR, "+V(r,13)+" RBI, "+V(r,16)+" SB";
+            output.Add(new string[]{r[0],r[0],tag,r[1]+"  "+r[2],r[3],line,value.ToString()});
+        }
+        return output.ToArray();
+    }
+}
+// End running lines 284
+public sealed class SplitWindow285 : Form {
+    readonly string[][] games;
+    readonly object[][] full;
+    readonly bool pitch;
+    readonly FlowLayoutPanel bar=new FlowLayoutPanel();
+    readonly DataGridView table=new DataGridView();
+    readonly Label status=new Label();
+    readonly ComboBox group, recent;
+    readonly DateTimePicker start,end;
+    readonly string[] fields;
+    readonly ComboBox[] filters;
+    readonly int[] columns;
+    readonly string[] headings;
+    readonly string year;
+    bool ready;
+    ComboBox Pick(string name,string[] values) {
+        ComboBox b=new ComboBox();
+        b.DropDownStyle=ComboBoxStyle.DropDownList;
+        b.AccessibleName=name;
+        int width=0;
+        foreach(string v in values) {
+            b.Items.Add(v);
+            width=Math.Max(width,TextRenderer.MeasureText(v,Font).Width);
+        }
+        b.Font=Font;
+        b.Margin=new Padding(Math.Max(4,Font.Height/7));
+        b.Width=width+SystemInformation.VerticalScrollBarWidth+Font.Height;
+        b.DropDownWidth=b.Width+SystemInformation.VerticalScrollBarWidth;
+        b.SelectedIndex=0;
+        b.SelectedIndexChanged+=Changed;
+        bar.Controls.Add(b);
+        return b;
+    }
+    DateTimePicker Calendar(string name,DateTime initial) {
+        DateTimePicker b=new DateTimePicker();
+        b.AccessibleName=name;
+        b.Format=DateTimePickerFormat.Custom;
+        b.CustomFormat="yyyy-MM-dd";
+        b.MinDate=new DateTime(initial.Year,1,1);
+        b.MaxDate=new DateTime(initial.Year,12,31);
+        b.Value=initial;
+        b.Font=Font;
+        b.Margin=new Padding(Math.Max(4,Font.Height/7));
+        b.Width=TextRenderer.MeasureText("8888-88-88",Font).Width+2*Font.Height;
+        b.ValueChanged+=Changed;
+        bar.Controls.Add(b);
+        return b;
+    }
+    void Caption(string s) {
+        var label=new Label();
+        label.AutoSize=true; label.Text=s; label.Margin=new Padding(8,Math.Max(7,Font.Height/3),2,0);
+        bar.Controls.Add(label);
+    }
+    readonly bool reliable287;
+    readonly string coverage287;
+    string[][] highlights287;
+    public SplitWindow285(string title,string[][] source,bool pitching,Font body,Font bold,Font controls,Color accent,Rectangle bounds,bool reliable,string coverage) {
+        reliable287=reliable; coverage287=coverage;
+        games=source; pitch=pitching; full=Running284.Lines(games,pitch);
+        year=games[0][0].Substring(0,4);
+        AutoScaleMode=AutoScaleMode.None; Font=controls;
+        BackColor=Color.FromArgb(245,248,251); ForeColor=Color.FromArgb(23,43,62);
+        Text=title+"  |  "+year+(pitch ? "  |  Pitching splits" : "  |  Batting splits");
+        StartPosition=FormStartPosition.CenterParent;
+        Size=new Size((int)(bounds.Width*.88),(int)(bounds.Height*.72));
+        MinimumSize=new Size(Math.Min(Width,32*controls.Height),Math.Min(Height,17*controls.Height));
+        KeyPreview=true;
+        KeyDown+=delegate(object sender,KeyEventArgs e){ if(e.KeyCode==Keys.Escape) Close(); };
+        bar.Dock=DockStyle.Top; bar.AutoSize=true; bar.WrapContents=true; bar.Padding=new Padding(5);
+        bar.Font=controls;
+        bar.Padding=new Padding(Math.Max(8,controls.Height/3));
+        fields=pitch ? new string[]{"Month","Home / away","Opponent","Club","Park","Half","Role"} :
+                       new string[]{"Month","Home / away","Opponent","Club","Park","Half"};
+        var views=new System.Collections.Generic.List<string>(fields);
+        views.Add("Games"); views.Add("Highlights");
+        Caption("Group by"); group=Pick("Group by",views.ToArray());
+        recent=Pick("Most recent matching appearances",new string[]{"All games","Last 7","Last 15","Last 30"});
+        Caption("From"); start=Calendar("From",new DateTime(Int32.Parse(year),1,1));
+        Caption("To"); end=Calendar("To",new DateTime(Int32.Parse(year),12,31));
+        Button reset=new Button();
+        reset.Text="Reset"; reset.AutoSize=true; reset.Click+=ResetFilters;
+        bar.Controls.Add(reset);
+        Button highlights=new Button();
+        highlights.Text="Highlights"; highlights.AutoSize=true;
+        highlights.Click+=delegate { group.SelectedItem="Highlights"; };
+        bar.Controls.Add(highlights); bar.SetFlowBreak(highlights,true);
+        table.CellDoubleClick+=OpenHighlight286;
+        filters=new ComboBox[fields.Length];
+        for(int j=0;j<fields.Length;j++) {
+            var values=new System.Collections.Generic.List<string>();
+            foreach(string[] r in games) {
+                string key=Splits285.Key(r,fields[j]);
+                if(!values.Contains(key)) values.Add(key);
+            }
+            values.Sort(StringComparer.Ordinal);
+            values.Insert(0,"All "+(fields[j]=="Home / away" ? "venues" : fields[j]=="Half" ? "halves" : fields[j].ToLowerInvariant()+"s"));
+            filters[j]=Pick(fields[j],values.ToArray());
+        }
+        columns=pitch ? new int[]{23,28,6,24,25,7,8,9,10,11,12,13,29,30,20,21} :
+                        new int[]{6,7,8,9,10,11,12,13,14,15,16,17,24,25,26,27};
+        headings=(pitch ? "W-L SV IP ERA WHIP H R ER BB SO HR BF K/9 BB/9 CG SHO" :
+                          "PA AB R H 2B 3B HR RBI BB SO SB CS AVG OBP SLG OPS").Split(' ');
+        table.Dock=DockStyle.Fill; table.ReadOnly=true; table.AllowUserToAddRows=false;
+        table.AllowUserToDeleteRows=false; table.RowHeadersVisible=false;
+        table.Font=body; table.DefaultCellStyle.Font=body; table.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleRight;
+        table.EnableHeadersVisualStyles=false; table.ColumnHeadersDefaultCellStyle.Font=bold;
+        table.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
+        table.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+        table.DefaultCellStyle.WrapMode=DataGridViewTriState.False;
+        table.ColumnHeadersDefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
+        table.GridColor=Color.FromArgb(216,224,232);
+        table.DefaultCellStyle.ForeColor=Color.FromArgb(16,32,48);
+        table.DefaultCellStyle.SelectionBackColor=Color.FromArgb(201,226,250);
+        table.DefaultCellStyle.SelectionForeColor=Color.FromArgb(10,33,56);
+        int pad=Math.Max(4,controls.Height/6);
+        table.DefaultCellStyle.Padding=new Padding(pad,pad, pad,pad);
+        table.ColumnHeadersDefaultCellStyle.Padding=new Padding(pad,pad+1,pad,pad+1);
+        table.RowTemplate.Height=Math.Max(body.Height,controls.Height)+pad*2+4;
+        table.ScrollBars=ScrollBars.Both;
+        table.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
+        table.AlternatingRowsDefaultCellStyle.BackColor=Color.AliceBlue;
+        table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;
+        table.BackgroundColor=Color.White;
+        table.ColumnHeadersDefaultCellStyle.BackColor=accent;
+        table.ColumnHeadersDefaultCellStyle.ForeColor=accent.GetBrightness()<.55f ? Color.White : Color.Black;
+        status.Dock=DockStyle.Top; status.Font=controls; status.UseMnemonic=false;
+        status.BackColor=Color.FromArgb(229,239,249);
+        status.Padding=new Padding(2*pad,pad,2*pad,pad);
+        status.SizeChanged+=delegate { FitStatus(); };
+        status.TextChanged+=delegate { FitStatus(); };
+        Controls.Add(table); Controls.Add(status); Controls.Add(bar);
+        ResizeEnd+=delegate { if(ready) FitGrid(); };
+        Shown+=delegate {
+            ready=true;
+            RefreshRows();
+            group.Focus();
+            table.ClearSelection();
+        };
+    }
+    void FitStatus() {
+        int w=status.ClientSize.Width-status.Padding.Horizontal-8;
+        if(w<40 || status.Text.Length==0) return;
+        int h=TextRenderer.MeasureText(status.Text,status.Font,new Size(w,10000),
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height+status.Padding.Vertical+6;
+        if(status.Height!=h) status.Height=h;
+    }
+    void FitGrid() {
+        if(!table.IsHandleCreated || table.Columns.Count==0) return;
+        if(table.Rows.Count>0) table.AutoResizeRows(DataGridViewAutoSizeRowsMode.AllCells);
+        int width=SystemInformation.VerticalScrollBarWidth+4;
+        int extra=Math.Max(6,Font.Height/4);
+        foreach(DataGridViewColumn col in table.Columns) {
+            int preferred=col.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells,true)+extra;
+            int head=TextRenderer.MeasureText(col.HeaderText,table.ColumnHeadersDefaultCellStyle.Font).Width
+                +table.ColumnHeadersDefaultCellStyle.Padding.Horizontal+extra;
+            col.MinimumWidth=Math.Max(head,preferred);
+            col.Width=col.MinimumWidth;
+            width+=col.Width;
+        }
+        // Share spare space without squeezing measurements on a smaller monitor.
+        int spare=table.ClientSize.Width-width;
+        if(spare>0) {
+            foreach(DataGridViewColumn col in table.Columns)
+                col.Width+=spare/table.Columns.Count;
+        }
+        table.Columns[0].Frozen=true;
+        table.ClearSelection();
+    }
+    string low286,high286;
+    void OpenHighlight286(object sender,DataGridViewCellEventArgs e) {
+        if(group.Text!="Highlights" || e.RowIndex<0) return;
+        string[] hit=table.Rows[e.RowIndex].Tag as string[];
+        if(hit==null) return;
+        ready=false;
+        foreach(ComboBox b in filters) b.SelectedIndex=0;
+        recent.SelectedIndex=0;
+        start.Value=DateTime.ParseExact(hit[0].Substring(0,10),"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+        end.Value=DateTime.ParseExact(hit[1].Substring(0,10),"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+        group.SelectedItem="Games";
+        low286=hit[0]; high286=hit[1];
+        ready=true;
+        RefreshRows();
+    }
+    void ShowHighlights286() {
+        Column("From"); Column("Through"); Column("Highlight"); Column("Matchup"); Column("Result");
+        Column("Performance"); Column(pitch ? "Game Score" : "TB");
+        foreach(int j in new int[]{0,1,2,3,4,5})
+            table.Columns[j].DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleLeft;
+        table.Columns[6].ToolTipText=pitch ? "Original Bill James Game Score, starts only" : "Total bases";
+        if(highlights287==null) highlights287=Highlights286.Build(games,pitch);
+        foreach(string[] hit in highlights287) {
+            if(!reliable287 && hit[0]!=hit[1]) continue;
+            int i=table.Rows.Add(hit[0],hit[0]==hit[1] ? "" : hit[1],hit[2],hit[3],hit[4],hit[5],hit[6]);
+            table.Rows[i].Tag=hit;
+            table.Rows[i].Cells[2].Style.Font=table.ColumnHeadersDefaultCellStyle.Font;
+            if(hit[0]!=hit[1]) table.Rows[i].DefaultCellStyle.BackColor=Color.FromArgb(211,226,240);
+        }
+        status.Text=coverage287+"   |   "+(table.Rows.Count==0 ? "No qualifying highlights." :
+            "Double-click a row to open the games. Filters apply outside Highlights.")+
+            Environment.NewLine+(!reliable287 ? "Streaks hidden because coverage or game order is uncertain. Rankings use available games." :
+            (pitch ? "Longest winning and scoreless runs. Game Score applies to starts." :
+            "Longest hitting and on-base streaks. Most total bases includes ties."));
+    }
+    void ResetFilters(object sender,EventArgs e) {
+        low286=high286=null;
+        ready=false;
+        foreach(ComboBox b in filters) b.SelectedIndex=0;
+        recent.SelectedIndex=group.SelectedIndex=0; start.Value=start.MinDate; end.Value=end.MaxDate;
+        ready=true; RefreshRows();
+    }
+    void Changed(object sender,EventArgs e) { if(ready) { low286=high286=null; RefreshRows(); } }
+    string DateKey(DateTimePicker p) { return p.Value.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture); }
+    void Column(string title) {
+        int i=table.Columns.Add("c"+table.Columns.Count,title);
+        table.Columns[i].SortMode=DataGridViewColumnSortMode.NotSortable;
+    }
+    void Put(string name,int count,object[] line,bool detail,int index) {
+        var cells=new System.Collections.Generic.List<object>();
+        if(!detail && group.Text=="Month" && name.Length==7 && name[4]=='-')
+            name=System.Globalization.CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(Int32.Parse(name.Substring(5)));
+        cells.Add(name);
+        if(detail) {
+            cells.Add(index<0 ? count+" G" : line[1]); cells.Add(index<0 ? "" : line[2]);
+            cells.Add(index<0 ? "" : line[3]); cells.Add(index<0 ? "" : line[pitch?4:5]);
+            if(pitch) cells.Add(index<0 ? "" : line[5]);
+        } else cells.Add(count);
+        foreach(int j in columns) {
+            if(detail && j>=(pitch?23:24)) {
+                if(j==28 && pitch && index>=0) cells.Add(line[5].ToString().Contains("SV") ? 1 : 0);
+                else cells.Add(index<0 ? null : full[index][j]);
+            } else cells.Add(line[j]);
+        }
+        if(detail && pitch) cells.Add(index<0 ? null : (object)Highlights286.Score(games[index]));
+        int n=table.Rows.Add(cells.ToArray());
+        if(name=="Selected") {
+            table.Rows[n].DefaultCellStyle.BackColor=Color.FromArgb(211,226,240);
+            table.Rows[n].DefaultCellStyle.Font=table.ColumnHeadersDefaultCellStyle.Font;
+        }
+    }
+    void RefreshRows() {
+        string[] chosen=new string[fields.Length];
+        for(int i=0;i<fields.Length;i++) chosen[i]=filters[i].SelectedIndex>0 ? filters[i].Text : "";
+        int[] take={0,7,15,30};
+        int[] matches=Splits285.Select(games,DateKey(start),DateKey(end),fields,chosen,take[recent.SelectedIndex]);
+        bool highlights=group.Text=="Highlights";
+        start.Enabled=end.Enabled=recent.Enabled=!highlights;
+        foreach(ComboBox b in filters) b.Enabled=!highlights;
+        if(low286!=null) matches=Array.FindAll(matches,delegate(int i) {
+            return String.CompareOrdinal(games[i][0],low286)>=0 && String.CompareOrdinal(games[i][0],high286)<=0;
+        });
+        bool detail=group.Text=="Games";
+        table.SuspendLayout();
+        try {
+            table.Columns.Clear();
+            if(highlights) { ShowHighlights286(); return; }
+            Column(detail ? "Date" : group.Text);
+            if(detail) { Column("Team"); Column("Opp"); Column("Result"); Column("Role"); if(pitch) Column("Dec"); }
+            else Column("G");
+            for(int i=0;i<columns.Length;i++) {
+                bool ytd=detail && columns[i]>=(pitch?23:24) && !(pitch && columns[i]==28);
+                Column((ytd ? "YTD " : "")+headings[i]);
+            }
+            table.Columns[0].DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleLeft;
+            if(detail && pitch) Column("Game Score");
+            string half=(Splits285.HasBreak(year) ? "All-Star cutoff " : "Calendar cutoff ")+Splits285.Cut(year);
+            if(matches.Length==0) {
+                status.Text=start.Value>end.Value ? "From must be on or before To." : "No matching appearances. Change a filter or choose Reset.";
+                return;
+            }
+            var sets=new System.Collections.Generic.SortedDictionary<string,System.Collections.Generic.List<int>>(StringComparer.Ordinal);
+            foreach(int index in matches) {
+                if(detail) { Put(games[index][0],1,full[index],true,index); continue; }
+                string key=Splits285.Key(games[index],group.Text);
+                if(!sets.ContainsKey(key)) sets[key]=new System.Collections.Generic.List<int>();
+                sets[key].Add(index);
+            }
+            foreach(var pair in sets)
+                Put(pair.Key,pair.Value.Count,Splits285.Total(games,pair.Value.ToArray(),pitch),false,-1);
+            object[] totals=matches.Length==games.Length ? full[games.Length] : Splits285.Total(games,matches,pitch);
+            Put("Selected",matches.Length,totals,detail,-1);
+            status.Text=(reliable287 ? "" : coverage287+"   |   ")+(low286==null ? "" : low286+" to "+high286+"   |   ")+matches.Length+" of "+games.Length+" appearances   |   "+half+"   |   Selected   "+
+                (pitch ? totals[23]+"   "+totals[6]+" IP   "+totals[24]+" ERA   "+totals[25]+" WHIP" :
+                         totals[24]+" AVG   "+totals[25]+" OBP   "+totals[26]+" SLG   "+totals[27]+" OPS")+
+                Environment.NewLine+(detail ? "YTD includes all earlier games. Selected totals use only matching games." :
+                "Group by Games to see individual appearances. Recent games are selected after filtering.");
+        } finally {
+            table.ResumeLayout(true);
+            FitGrid();
+        }
+    }
+}
+
 public sealed class CareerViewGrid : DataGridView {
+    public void LoadGameRows283(string[][] games, Font bold, Color totalColor, bool pitching) {
+        object[][] lines=Running284.Lines(games,pitching);
+        var batch=new DataGridViewRow[lines.Length];
+        for(int i=0;i<lines.Length;i++) {
+            var row=(DataGridViewRow)RowTemplate.Clone();
+            row.CreateCells(this,lines[i]);
+            if(i==games.Length) {
+                row.DefaultCellStyle.Font=bold;
+                row.DefaultCellStyle.BackColor=totalColor;
+            } else {
+                for(int j=9;j<=21;j++) {
+                    int value;
+                    if(!Int32.TryParse(games[i][j],out value)) continue;
+                    if(pitching ? ((j==11 && value>=10) || (j==21 && value==1))
+                                : ((j==12 && value>0) || ((j==9 || j==13) && value>=3)))
+                        row.Cells[j].Style.Font=bold;
+                }
+            }
+            batch[i]=row;
+        }
+        Rows.AddRange(batch);
+    }
+
     sealed class Footer : Panel {
         readonly CareerViewGrid owner;
         public Footer(CareerViewGrid grid) {
@@ -1582,7 +2112,7 @@ foreach ($label in @($bio,$summary,$status)) { $label.Padding = [Windows.Forms.P
 $web.Visible = $false
 $details.Visible = $false
 $buttons = @{}
-foreach ($view in 'batting','pitching','fielding','postseason','transactions','honors','award voting','milestones') {
+foreach ($view in 'batting','pitching','fielding','game logs','postseason','transactions','honors','award voting','milestones') {
     $button = New-Object Windows.Forms.Button
     $button.Text = (Get-Culture).TextInfo.ToTitleCase($view)
     $button.Tag = $view
@@ -1598,6 +2128,11 @@ $switchPost.AutoSize=$true
 $switchPost.Dock='Right'
 $switchPost.Visible=$false
 $switchPost.Add_Click({
+    if ($script:mode -eq 'game logs') {
+        $script:logPitch283=!$script:logPitch283
+        Update-Card
+        return
+    }
     $script:discipline=if ($script:discipline -eq 'Pitching') { 'Batting' } else { 'Pitching' }
     Update-Card
 })
@@ -3211,7 +3746,7 @@ function Set-GridPins {
     }
     $pinCount=0
     foreach ($col in $cols) {
-        if ($col.Name -notin 'Season','Age','Team','Opp','Lg','Round','bWAR','Years','Seasons' -or $col.Width -gt $maxPin) { break }
+        if ($col.Name -notin 'Date','Season','Age','Team','Opp','Lg','Round','bWAR','Years','Seasons' -or $col.Width -gt $maxPin) { break }
         $maxPin-=$col.Width
         $pinCount++
     }
@@ -4238,6 +4773,15 @@ $layoutButton.Font=$navFont16
 $layoutButton.Visible=$false
 $menus16=New-ToolGroup16
 $menus16.Controls.Add($layoutButton)
+$splitButton285=New-GridTool 'Splits' 'Compare splits, streaks and game highlights' {
+    $ctx285=$script:splitContext285
+    if (!$ctx285 -or $script:mode -ne 'game logs') { return }
+    $area285=[Windows.Forms.Screen]::FromControl($form).WorkingArea
+    $win285=[SplitWindow285]::new([string]$ctx285.Name,[string[][]]$ctx285.Rows,[bool]$ctx285.Pitch,$script:statBodyFont,$script:statBoldFont,(Get-DialogFont271 Bio),$script:theme19.Active,$area285,[bool]$ctx285.Reliable,[string]$ctx285.Note)
+    try { [void]$win285.ShowDialog($form) } finally { $win285.Dispose() }
+}
+$splitButton285.Visible=$false
+$menus16.Controls.Add($splitButton285)
 $viewMenu16=[Windows.Forms.ContextMenuStrip]::new()
 $viewMenu16.Font=$layoutMenu.Font
 $viewMenu16.ShowImageMargin=$false
@@ -4284,6 +4828,18 @@ foreach ($setting16 in @($replay,$replayOnly,$showStory,$scope,$byTeam,$historic
     })
     [void]$viewMenu16.Items.Add($choice16)
 }
+$expand284=[Windows.Forms.ToolStripMenuItem]::new('Extra season totals')
+$expand284.CheckOnClick=$true
+$expand284.Add_Click({
+    if ($script:mode -eq 'game logs') {
+        $script:lastKey=''
+        Update-Card
+    }
+})
+[void]$viewMenu16.Items.Add($expand284)
+$gameMenu280=[Windows.Forms.ToolStripMenuItem]::new('Starts and decisions...')
+$gameMenu280.Add_Click({ Show-Games280 })
+[void]$viewMenu16.Items.Add($gameMenu280)
 $viewButton16=New-GridTool 'View Options ▼' 'View Options · Replay, career filters and player details (Ctrl + Shift + V)' {
     $gap274=$null
     $prior274=$false
@@ -4291,6 +4847,14 @@ $viewButton16=New-GridTool 'View Options ▼' 'View Options · Replay, career fi
         if ($entry16 -is [Windows.Forms.ToolStripSeparator]) {
             $entry16.Available=$false
             $gap274=$entry16
+            continue
+        }
+        if ($entry16 -eq $expand284) {
+            $entry16.Available=($script:mode -eq 'game logs')
+            continue
+        }
+        if ($entry16 -eq $gameMenu280) {
+            $entry16.Enabled=[bool]$script:nickPlayerId
             continue
         }
         $source16=$entry16.Tag
@@ -4305,7 +4869,7 @@ $viewButton16=New-GridTool 'View Options ▼' 'View Options · Replay, career fi
         $entry16.Enabled=$source16.Enabled
         $entry16.Available=$source16.Visible
     }
-    Set-Popup271 $viewMenu16
+    Set-Popup271 $viewMenu16 ViewOptions
     $viewMenu16.Show($viewButton16,0,$viewButton16.Height)
 }
 $viewButton16.Font=$navFont16
@@ -5158,6 +5722,8 @@ function Clear-Card($message) {
     $grid.PinTotal($null)
     $script:gridReady=$false
     $layoutButton.Visible=$false
+    $splitButton285.Visible=$false
+    $script:splitContext285=$null
     $txPanel.Visible=$false
     $grid.Visible=$true
     if ($null -ne $script:heatLegend198) { $heatLegend198.Visible=$false }
@@ -6513,6 +7079,7 @@ function Update-Card {
         $script:identity = $identity
         $pitchFirst=$hasPitch -and (!$hasBat -or ($defaults.ContainsKey("$year|$id") -and !$battingFirst.ContainsKey("$year|$id")))
         $script:leadPitchTab=$pitchFirst
+        $script:logPitch283=$pitchFirst
         $script:mode = if ($pitchFirst) { 'pitching' } elseif ($hasBat) { 'batting' } else { 'fielding' }
         $script:discipline=if ($post.GetEntry("Pitching/$id") -and ($script:mode -eq 'pitching' -or !$post.GetEntry("Batting/$id"))) { 'Pitching' } else { 'Batting' }
     }
@@ -6576,19 +7143,21 @@ function Update-Card {
         } else { $script:verifiedReplay=$null }
     }
     $projectionStamp = if ($replay.Checked) { Get-ProjectionStamp $folder }
-    $key = "$($historical220.Checked)|$projectionStamp|$script:discipline|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$script:readStatus|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
+    $key = "$($historical220.Checked)|$projectionStamp|$script:discipline|$script:logPitch283|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$script:readStatus|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
     $script:waitingWindow=''
     $grid.ColumnHeadersVisible=$true
     $placementKey="$windowToken|$identity|$recordView"
     $placeCard=$placementKey -ne $script:placedCard
     if (!$placeCard -and $key -eq $script:lastKey) { return }
-    $viewToken="$identity|$windowToken|$script:mode|$script:discipline|$($byTeam.Checked)|$($scope.Checked)|$($replayOnly.Checked)|$($replay.Checked)"
+    $viewToken="$identity|$windowToken|$script:mode|$script:discipline|$script:logPitch283|$($byTeam.Checked)|$($scope.Checked)|$($replayOnly.Checked)|$($replay.Checked)"
     $restoreView=$script:gridReady -and $script:lastGridView -eq $viewToken
     $previousTop=$grid.FirstDisplayedScrollingRowIndex
     $previousX=$grid.HorizontalScrollingOffset
     $grid.PinTotal($null)
     $script:gridReady=$false
     $layoutButton.Visible=$false
+    $splitButton285.Visible=$false
+    $script:splitContext285=$null
     $txPanel.Visible=$false
     $grid.Visible=$true
     if ($null -ne $script:heatLegend198) { $heatLegend198.Visible=$false }
@@ -6616,13 +7185,14 @@ function Update-Card {
         Set-Columns 'columns'
         
     }
-    if ($script:mode -in 'honors','milestones','transactions','award voting','postseason') {
+    if ($script:mode -in 'honors','milestones','transactions','award voting','postseason','game logs') {
         $entry = if ($hasBat) { $id } elseif ($hasPitch) { "pitch/$id" } else { "field/$id" }
     }
     $buttons['postseason'].Visible=$true
     $switchPost.Visible=($script:mode -eq 'postseason' -and $null -ne $post.GetEntry("Pitching/$id") -and $null -ne $post.GetEntry("Batting/$id"))
     $switchPost.Text=if ($script:discipline -eq 'Pitching') { 'Show batting' } else { 'Show pitching' }
     $buttons['award voting'].Visible = $true
+    $buttons['game logs'].Visible=$true
     $buttons['milestones'].Visible = $true
     $buttons['honors'].Visible = $true
     $buttons['transactions'].Visible = $true
@@ -6642,7 +7212,7 @@ function Update-Card {
     } }
     $nav.SuspendLayout()
     try {
-        $tabOrder=@('batting','pitching','fielding','postseason','transactions','honors','award voting','milestones')
+        $tabOrder=@('batting','pitching','fielding','game logs','postseason','transactions','honors','award voting','milestones')
         if ($script:leadPitchTab) { $tabOrder[0]='pitching'; $tabOrder[1]='batting' }
         for ($ti=0; $ti -lt $tabOrder.Count; $ti++) {
             $navButton=$buttons[$tabOrder[$ti]]
@@ -7271,6 +7841,8 @@ function Update-Card {
     $status.AutoEllipsis = $true
     $nickChip.Visible=$false
     $script:nickPlayerId=$id
+    $script:gameContext280=@{Name=$player;Year=$year;Retro=$null}
+    if ($link254) { $script:gameContext280.Retro=$link254[1] }
     $nickChip.Text=''
     $status.Text = $player
     $nickTip=''
@@ -7594,6 +8166,9 @@ function Update-Card {
             }
         }
         if (!$grid.Rows.Count) { [void]$grid.Rows.Add([object[]]@('','No archived moves in this range','','','')) }
+    } elseif ($script:mode -eq 'game logs') {
+        $activeRow=0
+        Show-Batting282 $year $link254
     } elseif ($script:mode -eq 'milestones') {
         $summary.Text = "Milestones · Regular season · Lahman and Retrosheet (see Retrosheet-credit.txt)"
         $summary.Visible = $true
@@ -7872,8 +8447,10 @@ function Update-Card {
     Resize-CardHeader
     $grid.CurrentCell = $null
     $grid.ClearSelection()
-    $grid.AutoResizeColumns()
-    $grid.AutoResizeRows()
+    if ($script:mode -ne 'game logs') {
+        $grid.AutoResizeColumns()
+        $grid.AutoResizeRows()
+    }
     $bounds = [Windows.Forms.Screen]::FromControl($form).WorkingArea
     if ($placeCard -and $cardWindow.Current.NativeWindowHandle) {
         $bounds = [Windows.Forms.Screen]::FromHandle([IntPtr]$cardWindow.Current.NativeWindowHandle).WorkingArea
@@ -8195,4 +8772,4 @@ $form.Add_Shown({
     finally { $form.Opacity=1; $timer.Start() }
 })
 [Windows.Forms.Application]::AddMessageFilter($script:navDriver)
-try { [void]$form.ShowDialog() } finally { [Windows.Forms.Application]::RemoveMessageFilter($script:navDriver); Clear-Portrait; Clear-Brand; $timer.Dispose(); $cardHints.Dispose(); foreach ($code215 in $tiles215.Keys) { $awardControls[$labels213[$code215]].Icon.Image=$letters215[$code215] }; foreach ($pic215 in $images215.Values) { $pic215.Dispose() }; foreach ($badge in $awardControls.Values) { $badge.Icon.Image.Dispose() }; $bioArchive.Dispose(); if ($script:storyBook220) { $script:storyBook220.Dispose() }; $highlightArchive.Dispose(); $summaryArchive.Dispose(); $peerBook264.Dispose(); $rankArchive.Dispose(); $history.Dispose(); $profiles.Dispose(); $honorArchive.Dispose(); $txArchive.Dispose(); $milestones.Dispose(); $post.Dispose(); $voteArchive.Dispose(); $teamCareerArchive.Dispose(); $form.Dispose(); foreach ($font271 in $script:fonts271.Values) { $font271.Dispose() }; foreach ($pair in $script:zoomFonts.Values) { foreach ($fontItem in $pair) { $fontItem.Dispose() } } }
+try { [void]$form.ShowDialog() } finally { Close-BattingCache282; [Windows.Forms.Application]::RemoveMessageFilter($script:navDriver); Clear-Portrait; Clear-Brand; $timer.Dispose(); $cardHints.Dispose(); foreach ($code215 in $tiles215.Keys) { $awardControls[$labels213[$code215]].Icon.Image=$letters215[$code215] }; foreach ($pic215 in $images215.Values) { $pic215.Dispose() }; foreach ($badge in $awardControls.Values) { $badge.Icon.Image.Dispose() }; $bioArchive.Dispose(); if ($script:storyBook220) { $script:storyBook220.Dispose() }; $highlightArchive.Dispose(); $summaryArchive.Dispose(); $peerBook264.Dispose(); $rankArchive.Dispose(); $history.Dispose(); $profiles.Dispose(); $honorArchive.Dispose(); $txArchive.Dispose(); $milestones.Dispose(); $post.Dispose(); $voteArchive.Dispose(); $teamCareerArchive.Dispose(); $form.Dispose(); foreach ($font271 in $script:fonts271.Values) { $font271.Dispose() }; foreach ($pair in $script:zoomFonts.Values) { foreach ($fontItem in $pair) { $fontItem.Dispose() } } }

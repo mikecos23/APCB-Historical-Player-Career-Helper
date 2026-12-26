@@ -1,0 +1,17 @@
+The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
+Milestone dates: https://www.retrosheet.org/milestones.htm
+Jeter firsts: MLB.com, Looking at firsts in Derek Jeter
+
+Transactions: Tom Ruane / Retrosheet, https://www.retrosheet.org/transactions/index.html
+
+Offline biography fields: Retrosheet biofile0.csv (birth names and role debuts); Lahman Schools and CollegePlaying via Rdatasets (college playing history); packaged season records (first major-league teams).
+https://www.retrosheet.org/biofile.htm
+https://sabr.org/lahman-database/
+
+Regular-season game logs, 1871-2025 subset of https://www.retrosheet.org/gamelogs/gl1871_2026.zip
+
+Batting by game, regular-season value rows through 2025, https://retrosheet.org/downloads/batting.zip
+
+Pitching by game, regular-season value rows through 2025, https://retrosheet.org/downloads/pitching.zip
+
+All-Star dates through 2025 from glas.txt in the Retrosheet game logs archive.

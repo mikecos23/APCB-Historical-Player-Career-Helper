@@ -1,5 +1,124 @@
 APCB Historical Player Career Helper | Release notes
 
+2.8.7 | Game log validation and performance | December 26, 2026
+
+Game Logs now compares the selected season with the career table.
+Batting checks G, AB, H, HR, RBI and SB. Pitching checks G, IP, H, ER,
+BB and SO. The comparison includes all clubs. A match covers those
+six fields only. Other stats and individual dates may be incomplete.
+Log and career totals keep their original values when sources differ.
+
+Highlights omits streaks for mismatched game counts, unavailable core
+totals, ambiguous season links or uncertain same-day ordering. Individual
+highlights are still available. Year indexes limit the data read when
+switching players. Split summaries skip intermediate running rates.
+
+2.8.6 | Notable performances and streaks | December 26, 2026
+
+In Game Logs, choose Splits and then Highlights. Double-click a
+performance or streak to inspect the underlying games. Changing a
+filter clears the exact doubleheader boundary. Reset returns to months.
+
+Highlights use the full regular season, across all clubs. The earliest
+longest streak of at least two is shown for each category. Archived
+lines can be incomplete. Streaks are derived from available games.
+Hits, walks and hit by pitch count for reaching base. No-at-bat games
+without a sacrifice fly can be neutral for hitting streaks.
+Batting includes cycles, 4+ hits, 2+ homers, 5+ RBI, 2+ steals and
+the most total bases. Pitching includes winning decisions, consecutive
+scoreless outings, shutouts, individual 9+ inning no-hitters, verified
+perfect games, 10+ strikeouts, scoreless relief with 5+ strikeouts,
+and top starts. Games displays the original Bill James Game Score for
+starts with the required data. Scores of 80 or higher are highlighted.
+Perfect game dates and scoring references
+https://www.mlb.com/news/all-time-perfect-games
+https://www.mlb.com/glossary/advanced-stats/game-score
+
+2.8.5.1 | Splits readability | December 26, 2026
+
+The wider Splits window uses the dialog font for filters and instructions.
+Rows, column labels and totals are measured after opening. The summary
+wraps with the window. Monthly summaries show full month names.
+Resize the window to adjust column spacing. The main log is unchanged.
+
+2.8.5 | Historical splits and filters | December 26, 2026
+
+Open Game Logs, then Splits. Monthly results open in a separate
+window. Group by venue (home or away), opponent, club, park, half or
+pitching role. Choose Games to see each matching appearance. YTD
+columns still reflect the entire season through that game.
+
+Combine filters and inclusive dates as needed. Last 7, 15 or 30 uses
+the most recent matching appearances. Selected totals combine counts
+before computing rates. Both games of a doubleheader count separately.
+The second half starts on the first All-Star Game date, or July 1 when
+there is no recorded break. The window shows which cutoff applies.
+Reset restores the monthly view. Esc closes the window. To change
+players or switch logs, close Splits first. Coverage varies by season.
+
+2.8.4 | Running season statistics | December 26, 2026
+
+Game Logs now shows year-to-date (YTD) stats through each game.
+Batters get AVG, OBP, SLG and OPS. Pitchers get W-L, ERA and WHIP.
+For more columns, open Game Logs and choose View Options > Extra
+season totals. Batting adds H, HR, RBI, R and SB. Pitching adds IP,
+SO, SV, K/9 and BB/9. The setting lasts for this session.
+
+Doubleheaders count separately and totals follow players across trades.
+Rates use available log entries, with OPS calculated before rounding.
+Missing inputs leave affected rates blank. Pitching rates require an
+out. A zero-out appearance still contributes hits, walks and runs.
+Historical corrections, rounding or incomplete games can lead to
+differences from the original career tables.
+
+2.8.3 | Pitching game logs | December 26, 2026
+
+Game Logs opens to pitching for pitchers. When both logs exist, use
+Show batting or Show pitching to switch without changing Postseason.
+SP and RP identify starts and relief appearances. ND means no decision.
+The total row shows saves under Role and the win-loss record under Dec.
+IP is counted in outs. For example, 1.2 plus 0.1 equals 2.0 innings.
+Ten or more strikeouts and complete-game shutouts are bold.
+Games without a matched score may show just the team result.
+
+2.8.2.1 | Game log performance | December 26, 2026
+
+The batting log now loads rows in one batch and sizes the table after
+loading. The four most recently viewed player seasons stay in memory.
+The cache closes with the application. Historical databases are unchanged.
+
+2.8.2 | Batting game logs | December 26, 2026
+
+Select Game Logs next to Fielding for regular-season batting lines from
+the selected APC year. All clubs are included. The log uses the table
+zoom controls. Scroll right for sacrifices, intentional walks and park ID.
+PH means pinch hitter, PR pinch runner and Sub another substitute.
+Slot is the batting order. Role shows the opening position when known.
+The score lists the player's team first. A result letter alone means
+no matched score. Dates with # distinguish games played on one day.
+
+The final row totals the available log. Missing statistics remain blank
+and suppress the affected total. Retrosheet coverage varies from 1895
+through 2025. Estimates and incomplete records may differ from the
+season tables, which remain unchanged. Pitching lines are planned.
+
+2.8.1 | Display scaling
+
+View Options now uses a smaller menu font and a shorter Game logs label.
+The game log follows table zoom when opened. Its columns measure the
+actual game rows, and the explanatory text wraps as the window resizes.
+
+2.8.0 | Historical game logs
+
+Open a player's APC card. Choose View Options > Game logs to see
+regular-season starts, pitching wins, losses and saves for the selected
+historical season across all clubs. Scores show the player's team first.
+The number after a date distinguishes games on the same day. Press Esc
+to close. The window is a snapshot of historical games, separate from
+APC replay results. It omits substitute appearances and relief outings
+without a decision or save. Lineups and pitching records are incomplete
+for some seasons. Coverage spans 1871-2025 where recorded by Retrosheet.
+
 2.7.6 | Regression testing | December 25, 2026
 
 Check Installation includes 25 additional regression checks. They cover

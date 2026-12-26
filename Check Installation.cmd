@@ -1,6 +1,6 @@
 @echo off
 setlocal DisableDelayedExpansion
-echo Checking APCB Historical Player Career Helper 2.7.6...
+echo Checking APCB Historical Player Career Helper 2.8.7...
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0Verify-Data.ps1"
 if errorlevel 1 (
   echo Checks failed. Please copy the error above.
