@@ -345,7 +345,7 @@ function Set-Popup271($popup271,$kind281='Menu') {
 
 $form = New-Object Windows.Forms.Form
 $form.AutoScaleMode = 'None'
-$form.Text = 'APCB Historical Player Career Helper 2.8.7'
+$form.Text = 'APCB Historical Player Career Helper 2.10.9'
 $screen = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
 $form.StartPosition = 'Manual'
 $form.Width = [int]($screen.Width * 0.88)
@@ -2364,6 +2364,12 @@ function Initialize-StatRows([int]$currentYear) {
         $season=if (!$teamView) { ([string]$row.Cells['Season'].Value -replace '★','').Trim() }
         if ($season -eq 'Career') { $script:statFooters.Add($row); continue }
         $isReplay=$row.DefaultCellStyle.BackColor -eq $script:theme19.Replay
+        if ($useHeat198 -and $isReplay -and $null -ne $row.Cells['bWAR'].Value) {
+            $score2104=[double]$row.Cells['bWAR'].Value
+            $tier2104=if ($score2104 -lt 0) { 0 } elseif ($score2104 -lt 2) { 1 } elseif ($score2104 -lt 5) { 2 } elseif ($score2104 -lt 8) { 3 } else { 4 }
+            $row.Cells['bWAR'].Style.BackColor=$script:strong198[$tier2104]
+            $row.Cells['bWAR'].Style.Font=$script:statBoldFont
+        }
         $seasonKey=if ($season -eq 'Replay') { [string]$currentYear } else { $season }
         $team=[string]$row.Cells['Team'].Value
         if (!$teamView -and $script:mode -ne 'postseason' -and $season -match '^\d{4}$') {
@@ -2544,10 +2550,10 @@ foreach ($warColumn in 'bWAR','dWAR') {
     }
 }
 if ($grid.Columns.Contains('dWAR')) {
-    $grid.Columns['dWAR'].ToolTipText='Baseball-Reference defensive WAR for the full season or team stint. Shown once on Fielding at the primary position. * indicates partial career coverage. Includes positional adjustment and is already reflected in bWAR.'
+    $grid.Columns['dWAR'].ToolTipText='Baseball-Reference defensive WAR for the full season or team stint. Shown once on Fielding at the primary position. * indicates partial career coverage. Includes positional adjustment and is already reflected in bWAR. Replay rows use experimental APCB estimates.'
 }
 if ($grid.Columns.Contains('bWAR')) {
-    $grid.Columns['bWAR'].ToolTipText='Baseball-Reference Wins Above Replacement for this historical season or team stint. Career sums historical seasons once. * indicates partial coverage. Replay WAR is blank.'
+    $grid.Columns['bWAR'].ToolTipText='Baseball-Reference Wins Above Replacement for this historical season or team stint. Career sums historical seasons once. * indicates partial coverage. Replay rows show independent experimental APCB estimates from saved games.'
 }
 $grid.Columns['Season'].DefaultCellStyle.Alignment = 'MiddleLeft'
 $grid.Columns['Season'].HeaderCell.Style.Alignment = 'MiddleLeft'
@@ -2935,6 +2941,11 @@ function Get-ProjectionGames($folder,$playerNumber,$targetYear,$targetCode) {
                             break
                         }
                     }
+                }
+                # An unscheduled reserve roster cannot supply the active league clock.
+                if ($validSchedule -and (!$scheduled[$club] -or $starts -gt $scheduled[$club])) {
+                    $supported=$false
+                    $note1932="Roster outside the verified schedule. "+$note1932
                 }
                 $rawCode=[Text.Encoding]::ASCII.GetString($teams,$i+64,3).Trim([char]0,[char]32)
                 $clubInfo=[pscustomobject]@{
@@ -4837,6 +4848,24 @@ $expand284.Add_Click({
     }
 })
 [void]$viewMenu16.Items.Add($expand284)
+$progressMenu290=[Windows.Forms.ToolStripMenuItem]::new('Compare replay progress...')
+$progressMenu290.Add_Click({ Show-Progress290 })
+[void]$viewMenu16.Items.Add($progressMenu290)
+$targetMenu292=[Windows.Forms.ToolStripMenuItem]::new('Replay milestones...')
+$targetMenu292.Add_Click({ Show-Targets292 })
+[void]$viewMenu16.Items.Add($targetMenu292)
+$trendsMenu293=[Windows.Forms.ToolStripMenuItem]::new('Performance trends...')
+$trendsMenu293.Add_Click({ Show-Trends293 })
+[void]$viewMenu16.Items.Add($trendsMenu293)
+$auditMenu295=[Windows.Forms.ToolStripMenuItem]::new('Replay data check...')
+$auditMenu295.Add_Click({ Show-Audit295 })
+[void]$viewMenu16.Items.Add($auditMenu295)
+$warMenu2101=[Windows.Forms.ToolStripMenuItem]::new('Replay WAR...')
+$warMenu2101.Add_Click({ Show-War2102 })
+[void]$viewMenu16.Items.Add($warMenu2101)
+$leaders2107=[Windows.Forms.ToolStripMenuItem]::new('Replay WAR leaderboards...')
+$leaders2107.Add_Click({ Show-Leaders2107 })
+[void]$viewMenu16.Items.Add($leaders2107)
 $gameMenu280=[Windows.Forms.ToolStripMenuItem]::new('Starts and decisions...')
 $gameMenu280.Add_Click({ Show-Games280 })
 [void]$viewMenu16.Items.Add($gameMenu280)
@@ -4853,6 +4882,15 @@ $viewButton16=New-GridTool 'View Options ▼' 'View Options · Replay, career fi
             $entry16.Available=($script:mode -eq 'game logs')
             continue
         }
+        if ($entry16 -eq $progressMenu290 -or $entry16 -eq $targetMenu292 -or $entry16 -eq $trendsMenu293) {
+            $entry16.Available=($script:mode -in 'batting','pitching')
+            continue
+        }
+        if ($entry16 -eq $warMenu2101) {
+            $entry16.Available=($script:mode -in 'batting','pitching','fielding')
+            continue
+        }
+        if ($entry16 -eq $auditMenu295 -or $entry16 -eq $leaders2107) { continue }
         if ($entry16 -eq $gameMenu280) {
             $entry16.Enabled=[bool]$script:nickPlayerId
             continue
@@ -5723,6 +5761,10 @@ function Clear-Card($message) {
     $script:gridReady=$false
     $layoutButton.Visible=$false
     $splitButton285.Visible=$false
+    $script:trend293=$null
+    $script:targets292=$null
+    $script:progress290=$null
+    $script:war2102=$null
     $script:splitContext285=$null
     $txPanel.Visible=$false
     $grid.Visible=$true
@@ -5907,6 +5949,102 @@ function Find-ReplayLines($number,$candidates) {
                 } elseif ($line[4] -eq $script:replayBytes[$start+524] -and $line[5] -eq $script:replayBytes[$start+525] -and $line[8] -eq $script:replayBytes[$start+516]) { ,$line }
             }
 }
+# The open card owns the live strip. Read other stints only from the saved
+# name/year bucket, requiring a unique match in both directions.
+function Merge-Replay2912($parts,$kind) {
+    function Rate2912($num,$den,$fmt) {
+        if ($den -gt 0) { return ($num/[double]$den).ToString($fmt,[cultureinfo]::InvariantCulture) }
+    }
+    $pitch=$kind -eq 'pitching'
+    $keys=if ($pitch) { 'G GS CG W L SV H R ER HR BB SO BF'.Split() } else { 'G AB H 2B 3B HR R RBI BB IBB SO HBP SH SF SB CS GIDP'.Split() }
+    $sum=@{}
+    foreach ($k in $keys) {
+        $sum[$k]=0
+        foreach ($p in $parts) {
+            if ($null -eq $p[$k]) { $sum[$k]=$null; break }
+            $sum[$k]+=[int]$p[$k]
+        }
+    }
+    if ($pitch) {
+        $outs=0
+        $ab=0
+        $known=$true
+        foreach ($p in $parts) {
+            $o=Get-ComparisonOuts $p.IP
+            if ($null -eq $o) { return }
+            $outs+=$o
+            if ($null -ne $p.OppAB) { $ab+=$p.OppAB; continue }
+            # Live APC cards give rounded BAA. Use only a uniquely recoverable denominator.
+            $limit=$p.BF-$p.BB-$p.HBP
+            $matchAB=0
+            if ($p.H -gt 0 -and $p.Against -and $limit -le 5000) {
+                for ($j=$p.H;$j -le $limit;$j++) {
+                    if ([math]::Abs($p.H/[double]$j-[double]$p.Against) -le 0.000500001) {
+                        if ($matchAB) { $matchAB=0; break }
+                        $matchAB=$j
+                    }
+                }
+            }
+            if (!$matchAB) { $known=$false } else { $ab+=$matchAB }
+        }
+        $sum.IP='{0}.{1}' -f [math]::Floor($outs/3),($outs%3)
+        $sum.ERA=Rate2912 (27*$sum.ER) $outs '0.00'
+        $sum.WHIP=Rate2912 (3*($sum.H+$sum.BB)) $outs '0.000'
+        $sum.'W-L%'=Rate2912 $sum.W ($sum.W+$sum.L) '.000'
+        $sum.'SO/BB'=Rate2912 $sum.SO $sum.BB '0.00'
+        if ($known) { $sum.Against=Rate2912 $sum.H $ab '.000' }
+        foreach ($k in 'H','HR','BB','SO') { $sum[$k+'9']=Rate2912 (27*$sum[$k]) $outs '0.0' }
+    } else {
+        $sum.TB=$sum.H+$sum.'2B'+2*$sum.'3B'+3*$sum.HR
+        $den=$sum.AB+$sum.BB+$sum.HBP+$sum.SF
+        $on=$sum.H+$sum.BB+$sum.HBP
+        $sum.BA=Rate2912 $sum.H $sum.AB '.000'
+        $sum.OBP=Rate2912 $on $den '.000'
+        $sum.SLG=Rate2912 $sum.TB $sum.AB '.000'
+        if ($den -and $sum.AB) { $sum.OPS=Rate2912 ($on/[double]$den+$sum.TB/[double]$sum.AB) 1 '.000' }
+    }
+    return $sum
+}
+
+function Test-Complete2912($stints,$rows,$yr) {
+    if ($stints.Count -lt 2 -or $stints.ContainsKey('Total')) { return $false }
+    $seen=@{}
+    foreach ($r in $rows) {
+        if ($r[0] -ne $yr) { continue }
+        $code=[string]$r[2]
+        if ($seen.ContainsKey($code)) { return $false }
+        $seen[$code]=$true
+        if ($code -ne 'Total' -and !$stints.ContainsKey($code)) { return $false }
+    }
+    return ($seen.ContainsKey('Total') -and $seen.Count -eq ($stints.Count+1))
+}
+
+function Get-OtherStints2911($records,$lines,$selected,$activeClub,$records2104=$null) {
+    $found=@{}
+    if (!$selected -or !$activeClub -or $activeClub -eq 'Total' -or $records.Count -lt 2) { return $found }
+    $owners=@{}
+    foreach ($key2911 in $records) {
+        $rec2911=[int]$key2911
+        if ($rec2911 -lt 1 -or $rec2911*1200 -gt $script:replayBytes.Length) { return @{} }
+        $hits2911=@(Find-ReplayLines $rec2911 $lines)
+        if ($hits2911.Count -ne 1) { continue }
+        $line2911=$hits2911[0]
+        $club2911=[string]$line2911[2]
+        if (!$club2911 -or $club2911 -eq 'Total') { continue }
+        if ($script:mode -eq 'pitching' -and !$line2911[8]) { continue }
+        if ($script:mode -eq 'batting' -and !$line2911[5]) { continue }
+        if ($owners.ContainsKey($club2911)) { $owners[$club2911]=0 }
+        else { $owners[$club2911]=$rec2911 }
+    }
+    if ($owners[$activeClub] -ne [int]$selected) { return $found }
+    foreach ($club2911 in $owners.Keys) {
+        if ($club2911 -eq $activeClub -or !$owners[$club2911]) { continue }
+        $saved2911=Get-ReplayStats $script:replayBytes $owners[$club2911] $script:mode
+        if ($saved2911.G -gt 0) { $found[$club2911]=$saved2911; if ($null -ne $records2104) { $records2104[$club2911]=$owners[$club2911] } }
+    }
+    return $found
+}
+
 function Get-FieldingRows($club,$number,$outsFile) {
     $outs = $null
     if ($outsFile) {
@@ -5969,6 +6107,46 @@ function Get-DisplayRows($rows,[bool]$fielding) {
         }
     }
 }
+function Set-ReplayWins2104($ctx,$dir,$snapshot,$saved,$records,$fieldIds) {
+    if (!$ctx -or !$snapshot -or !$replay.Checked) { return }
+    $file=[IO.FileInfo]::new([IO.Path]::Combine($dir,'BBPLAYER'))
+    if ($ctx.Stamp -ne "$($file.FullName)|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)") { return }
+    $model=Get-Model2104 $dir $snapshot
+    if (!$model.Ready) { return }
+    $byClub=@{}
+    if ($ctx.Defense) {
+        foreach ($rid in $fieldIds.Keys) {
+            $byClub[$fieldIds[$rid]]=Get-Values2104 fielding $null $null @($rid) $model
+        }
+    } else {
+        foreach ($club in $saved.Keys) {
+            $line=$saved[$club]
+            if (!$line.G) { continue }
+            $parts=@($line)
+            $ids=@([int]$records[$club])
+            if ($club -eq 'Total') { $parts=$ctx.Parts; $ids=$ctx.Records }
+            $byClub[$club]=Get-Values2104 $script:mode $line $parts $ids $model
+        }
+    }
+    foreach ($line in $grid.Rows) {
+        if ($line.DefaultCellStyle.BackColor -ne $script:theme19.Replay) { continue }
+        $club=[string]$line.Cells['Team'].Value
+        $vals=$byClub[$club]
+        if (!$vals) { continue }
+        if ($ctx.Defense -and $line.Cells['Pos'].Value -ne $vals.Primary) { continue }
+        foreach ($metric in 'bWAR','dWAR') {
+            if (!$grid.Columns.Contains($metric)) { continue }
+            $cell=$line.Cells[$metric]
+            if (!$vals.ContainsKey($metric)) {
+                $cell.ToolTipText='Incomplete saved replay data. See View Options > Replay WAR for available components.'
+                continue
+            }
+            $cell.Value=Format-Wins2104 $vals[$metric]
+            $what=if ($metric -eq 'dWAR') { 'Defense across all positions, including position adjustment' } elseif ($ctx.Pitch) { 'Pitching' } else { 'Offense plus defense, including dWAR' }
+            $cell.ToolTipText="Experimental APCB saved replay estimate ($club). $what. Independent of Baseball-Reference. Excluded from career totals."
+        }
+    }
+}
 function Add-FieldingRow($values) {
     $index = $grid.Rows.Add()
     $r = $grid.Rows[$index]
@@ -6006,7 +6184,8 @@ function Get-ReplayStats($bytes,$number,$mode) {
         $s.WHIP=Rate (3*($s.BB+$s.H)) $outs '0.000'
         $s.'W-L%'=Rate $s.W ($s.W+$s.L) '.000'
         $s.SV=ByteAt 546
-        $s.Against=Rate $s.H (SplitWord 0) '.000'
+        $s.OppAB=SplitWord 0
+        $s.Against=Rate $s.H $s.OppAB '.000'
         $s.BF=Word 559
         foreach ($p in @{H9='H';HR9='HR';BB9='BB';SO9='SO'}.GetEnumerator()) {
             $s[$p.Key]=Rate (27*$s[$p.Value]) $outs '0.0'
@@ -7143,7 +7322,8 @@ function Update-Card {
         } else { $script:verifiedReplay=$null }
     }
     $projectionStamp = if ($replay.Checked) { Get-ProjectionStamp $folder }
-    $key = "$($historical220.Checked)|$projectionStamp|$script:discipline|$script:logPitch283|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$script:readStatus|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
+    $stamp2104=if ($folder -and $replay.Checked -and $script:mode -in 'batting','fielding','pitching') { Get-AuditStamp295 $folder }
+    $key = "$stamp2104|$($historical220.Checked)|$projectionStamp|$script:discipline|$script:logPitch283|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$script:readStatus|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
     $script:waitingWindow=''
     $grid.ColumnHeadersVisible=$true
     $placementKey="$windowToken|$identity|$recordView"
@@ -7157,6 +7337,10 @@ function Update-Card {
     $script:gridReady=$false
     $layoutButton.Visible=$false
     $splitButton285.Visible=$false
+    $script:trend293=$null
+    $script:targets292=$null
+    $script:progress290=$null
+    $script:war2102=$null
     $script:splitContext285=$null
     $txPanel.Visible=$false
     $grid.Visible=$true
@@ -7620,6 +7804,7 @@ function Update-Card {
     $replayTeam = $null
     $stintStats = @{}
     $headerClub = $null
+    $savedRows2104=@{}
     $projectionRecords=@{}
     if ($live.Visible) {
         $sampleStrip.Visible=$false
@@ -7658,10 +7843,22 @@ function Update-Card {
             $matching = @(Find-ReplayLines $number $candidates)
             if ($matching.Count -eq 1) { $replayTeam = $matching[0][2] }
             elseif ($candidates.Count -eq 1) { $replayTeam = $candidates[0][2] }
-            if ($null -ne $replayTeam) { $stintStats[$replayTeam] = Get-ReplayStats $script:replayBytes $number $script:mode }
+            if ($null -ne $replayTeam) { $projectionRecords[$replayTeam]=[int]$number; $stintStats[$replayTeam] = Get-ReplayStats $script:replayBytes $number $script:mode }
         }
         if ($null -ne $replayTeam) {
+                if ($number -and $nums.Count -gt 1 -and $seasonTeams.Count -gt 1 -and !$nameCollision -and !$initialFallback) {
+                    $lines2911=@($cardRows | Where-Object { $_[0] -eq $year })
+                    $other2911=Get-OtherStints2911 $nums $lines2911 $number $replayTeam $projectionRecords
+                    foreach ($code2911 in $other2911.Keys) { $stintStats[$code2911]=$other2911[$code2911] }
+                }
+                $boardClub2912=$replayTeam
                 $savedProjection=$stintStats[$replayTeam]
+                $combine2912=Test-Complete2912 $stintStats $cardRows $year
+                if ($combine2912) {
+                    $allSaved2912=Merge-Replay2912 $stintStats.Values $script:mode
+                    if (!$allSaved2912) { $combine2912=$false }
+                    else { $savedProjection=$allSaved2912 }
+                }
                 $projectionRecord=if ($number) { $number } else { $projectionRecords[$replayTeam] }
                 $teamGames=if ($replayTeam -ne 'Total') { Get-ProjectionGames $folder $projectionRecord $year $replayTeam }
                 $seasonGames=0
@@ -7678,8 +7875,48 @@ function Update-Card {
                 if ($replayTeam -ne 'Total' -and $projectionRecord -and $script:projectionNotes1932) {
                     $projectionTip+=' '+$script:projectionNotes1932[[int]$projectionRecord]
                 }
+                if (!$combine2912 -and $savedProjection.G -gt 0 -and $link254 -and $replayTeam -ne 'Total') {
+                    $length290=0
+                    if ($scheduleKnown -and $projectionRecord -and $script:clubsByPlayer1934) {
+                        $clubs290=$script:clubsByPlayer1934[[int]$projectionRecord]
+                        if ($clubs290.Count -eq 1 -and $clubs290[0].Code -eq $replayTeam -and $clubs290[0].Year -eq $year -and $savedProjection.G -le $teamGames) {
+                            $length290=$seasonGames
+                        }
+                    }
+                    $script:progress290=@{Name=$player;Year=$year;Club=$replayTeam;Retro=$link254[1];Mode=$script:mode
+                        Pitch=($script:mode -eq 'pitching');Saved=$savedProjection.Clone();Played=$teamGames;Length=$length290}
+                }
+                if ($script:mode -in 'batting','pitching' -and $savedProjection.G -gt 0) {
+                    $label2101=if ($combine2912) { ($stintStats.Keys | Sort-Object) -join ' + ' } else { $replayTeam }
+                    $savedParts2102=@($savedProjection.Clone())
+                    if ($combine2912) { $savedParts2102=@(foreach ($part2102 in $stintStats.Values) { if ($part2102.G) { $part2102.Clone() } }) }
+                    $script:war2102=@{Pitch=($script:mode -eq 'pitching');Parts=$savedParts2102;Name=$player;Year=$year;Club=$label2101;Stats=$savedProjection.Clone();Stamp=$script:recordStamp}
+                }
+                if ($script:war2102) {
+                    foreach ($team2104 in $stintStats.Keys) {
+                        $savedRows2104[$team2104]=$stintStats[$team2104].Clone()
+                        if ($script:war2102.Pitch) { $savedRows2104[$team2104].Record2108=[int]$projectionRecords[$team2104] }
+                    }
+                    $ids2104=@(foreach ($team2104 in $savedRows2104.Keys) {
+                        if ($combine2912 -or $team2104 -eq $replayTeam) { [int]$projectionRecords[$team2104] }
+                    })
+                    $script:war2102.Records=$ids2104
+                    if ($script:war2102.Pitch) {
+                        $script:war2102.Parts=@(foreach ($club2108 in $savedRows2104.Keys) {
+                            if (($combine2912 -or $club2108 -eq $replayTeam) -and $savedRows2104[$club2108].G) { $savedRows2104[$club2108] }
+                        })
+                    }
+                    if ($combine2912) { $savedRows2104['Total']=$savedProjection.Clone() }
+                }
                 if ($liveStats -and $number) { $stintStats[$replayTeam]=$liveStats }
                 $stats = $stintStats[$replayTeam]
+                if ($combine2912) {
+                    $clubs2912=($stintStats.Keys | Sort-Object) -join ' + '
+                    $stats=Merge-Replay2912 $stintStats.Values $script:mode
+                    $stintStats['Total']=$stats
+                    $boardClub2912='Total'
+                    $projectionTip="Combined saved stats ($clubs2912), using $replayTeam team progress once. "+$projectionTip
+                }
                 if ($script:mode -eq 'batting') {
                     $fields = 'BA OBP SLG OPS HR RBI R H AB 2B 3B BB SO SB CS'.Split()
                 } else {
@@ -7695,12 +7932,38 @@ function Update-Card {
                 }
                 $t = $replayTables[$script:mode]
                 $actualStats=@{}
-                $sameStint=@($cardRows | Where-Object { $_[0] -eq $year -and $_[2] -eq $replayTeam })
+                $sameStint=@($cardRows | Where-Object { $_[0] -eq $year -and $_[2] -eq $boardClub2912 })
                 if ($sameStint.Count -eq 1) {
                     $headers=$historicalColumns[$script:mode]
                     for ($j=0;$j -lt $headers.Count;$j++) { $actualStats[$headers[$j]]=$sameStint[0][$j] }
                 }
                 $actualStats.Against=$actualStats.BAA
+                $ctx2106=$script:war2102
+                if ($ctx2106 -and $scheduleKnown -and $teamGames -gt 0 -and $savedProjection.G -le $teamGames -and
+                    $sameStint.Count -eq 1 -and ($seasonTeams.Count -eq 1 -or $combine2912) -and !$nameCollision -and !$initialFallback) {
+                    try {
+                        $model2106=Get-Model2104 $folder $stamp2104
+                        $vals2106=Get-Values2104 $script:mode $ctx2106.Stats $ctx2106.Parts $ctx2106.Records $model2106
+                        $ctx2106.Snapshot2106=$stamp2104
+                        $ctx2106.Pace2106=Get-Pace2106 $vals2106.bWAR $teamGames $seasonGames $scheduleKnown $year $actualStats.bWAR $cardRows $headers
+                    } catch { Write-Verbose "WAR pace unavailable: $_" }
+                }
+                if ($savedProjection.G -gt 0 -and $sameStint.Count -eq 1 -and ($seasonTeams.Count -eq 1 -or $boardClub2912 -eq 'Total')) {
+                    $script:targets292=@{Name=$player;Year=$year;Mode=$script:mode;Pitch=($script:mode -eq 'pitching')
+                        Saved=$savedProjection.Clone();Actual=$actualStats.Clone();Columns=$headers;Rows=$cardRows;Retro=$null}
+                    if ($link254) { $script:targets292.Retro=$link254[1] }
+                }
+                if ($script:targets292 -and $projectionRecord) {
+                    $script:trend293=$script:targets292.Clone()
+                    $source293=if ($combine2912) { ($nums | Sort-Object) -join ',' } else { [string]$projectionRecord }
+                    $key293="$folder|$year|$id|$boardClub2912|$source293|$script:mode"
+                    try {
+                        $script:trend293.Points=Save-Point293 $script:trend293 $key293 (Join-Path $env:LOCALAPPDATA 'APC Career Card\Trends')
+                    } catch { $script:trend293.SaveError=$true }
+                }
+                if ($script:progress290 -and $sameStint.Count -eq 1) {
+                    $script:progress290.Season=$actualStats.Clone()
+                }
                 $t.RowLabels[1].Text=if (!$teamGames) { 'Projected' } elseif ($scheduleKnown) { "Projected $seasonGames" } else { "Est. $seasonGames" }
                 $t.RowLabels[3].Text="Actual $year"
                 $unit='AB'; $work=$stats.AB; $original=$actualStats.AB
@@ -7709,6 +7972,13 @@ function Update-Card {
                 }
                 $storyStage=0
                 $sourceCaption=$replayTitle.Text
+                if ($combine2912) {
+                    $sourceCaption+=" - Season total ($clubs2912)"
+                    $t.RowLabels[3].Text='Actual Total'
+                } elseif ($seasonTeams.Count -gt 1 -and $replayTeam -ne 'Total') {
+                    $sourceCaption+=" - $replayTeam only. Other verified replay stints appear in the table."
+                    $t.RowLabels[3].Text="Actual $replayTeam"
+                }
                 $stage=0
                 if ($teamGames -and $savedProjection.G -gt 0 -and $savedProjection.G -le $teamGames) {
                     $volume=$savedProjection.AB
@@ -7792,10 +8062,23 @@ function Update-Card {
                             $insightText=Get-ReplayNarrative $script:mode $stats $savedProjection $actualStats $teamGames $seasonGames $scheduleKnown $storyStage $work $original $year $extra242
                             $items242=@()
                             try {
-                                $items242=@(Get-ReplayMark241 $script:mode $cardRows $historicalColumns[$script:mode] $year $replayTeam $stats $savedProjection $teamGames $seasonGames $scheduleKnown $storyStage -All242)
+                                $items242=@(Get-ReplayMark241 $script:mode $cardRows $historicalColumns[$script:mode] $year $boardClub2912 $stats $savedProjection $teamGames $seasonGames $scheduleKnown $storyStage -All242)
                             } catch { Write-Warning ("Replay milestone unavailable - "+$_.Exception.Message) }
+                            if ($script:targets292) {
+                                try {
+                                    # Live card refreshes do not change the saved endpoints.
+                                    $storyKey295="$identity|$script:mode|$boardClub2912|$projectionRecord|$script:recordStamp|$projectionStamp|$($script:targets292.Retro)"
+                                    $storyKey295+="|$($script:trend293.Points.Count)|$($script:targets292.Saved.G)"
+                                    if ($script:stories295.Key -ne $storyKey295) {
+                                        $stories294=@(Read-Stories294 $script:targets292 $script:trend293.Points)
+                                        $script:stories295=@{Key=$storyKey295;Items=$stories294}
+                                    } else { $stories294=$script:stories295.Items }
+                                    $items242=$stories294+$items242
+                                } catch { Write-Warning ("Replay story unavailable - "+$_.Exception.Message) }
+                            }
                             if ($insightText) { $items242+=@{Topic='comparison';Text=$insightText} }
                             if ($extra242.Rate) { $items242+=@{Topic='rate';Text=$extra242.Rate} }
+                            if ($ctx2106.Pace2106) { $items242+=@{Topic='warPace';Text=$ctx2106.Pace2106.Text} }
                             $selection242="$identity|$script:mode|$replayTeam|$projectionRecord"
                             $insightLine.Tag=New-InsightState242 $selection242 $items242 $insightLine.Tag ($sourceCaption+[Environment]::NewLine+$projectionTip)
                             Show-Insight242
@@ -7805,6 +8088,7 @@ function Update-Card {
                 Resize-ReplayBoard12
         }
     }
+    $fieldIds2103=@{}
     $fieldRows = @{}
     if ($script:mode -in 'fielding','batting','pitching') {
         $cardRows=@(Get-DisplayRows $cardRows ($script:mode -eq 'fielding'))
@@ -7812,15 +8096,22 @@ function Update-Card {
     $lastField = @{}
     if ($script:mode -eq 'fielding' -and $replay.Checked) {
         $numbers = @($seasonRecordMap.Keys)
+        $fieldIds2103=@{}
+        $ambiguous2103=$false
         foreach ($club in $displayTeams) {
             $clubName = $teamNames["$year|$club"]
             if (!$clubName) { continue }
             $number = Get-ReplayRecord $folder $numbers $clubName
             if (!$number -or ($numbers.Count -eq 1 -and $seasonTeams.Count -gt 1 -and $displayTeams.Count -gt 1)) { continue }
+            if ($fieldIds2103.ContainsKey([int]$number)) { $ambiguous2103=$true }
+            $fieldIds2103[[int]$number]=$club
             $fieldRows[$club] = @{}
             foreach ($r in (Get-FieldingRows $club $number $outsFile)) {
                 $fieldRows[$club][$r.Pos] = $r
             }
+        }
+        if ($fieldIds2103.Count -and !$ambiguous2103 -and !($fieldIds2103.Count -gt 1 -and ($nameCollision -or $initialFallback))) {
+            $script:war2102=@{Defense=$true;Name=$player;Year=$year;Club=(($fieldIds2103.Values | Sort-Object) -join ' + ');Records=@($fieldIds2103.Keys);Stamp=$script:recordStamp}
         }
         foreach ($line in $cardRows) { if ($line[0] -eq $year) { $lastField[$line[2]] = $line } }
     }
@@ -7842,6 +8133,11 @@ function Update-Card {
     $nickChip.Visible=$false
     $script:nickPlayerId=$id
     $script:gameContext280=@{Name=$player;Year=$year;Retro=$null}
+    if (!$script:trend293 -and $script:mode -in 'batting','pitching') {
+        $script:trend293=@{Name=$player;Year=$year;Pitch=($script:mode -eq 'pitching');Mode=$script:mode;Retro=$null}
+        if ($link254) { $script:trend293.Retro=$link254[1] }
+
+    }
     if ($link254) { $script:gameContext280.Retro=$link254[1] }
     $nickChip.Text=''
     $status.Text = $player
@@ -8396,6 +8692,8 @@ function Update-Card {
         if ($warYear -and $script:mode -in 'batting','pitching','fielding') {
             Set-CareerWar $grid $script:mode $warYears[$warYear]
         }
+        try { Set-ReplayWins2104 $script:war2102 $folder $stamp2104 $savedRows2104 $projectionRecords $fieldIds2103 }
+        catch { $key=''; Write-Verbose "Replay WAR unavailable: $_" }
         foreach ($total in $grid.Rows) {
         if ($total.Cells[0].Value -ne 'Career') { continue }
         $total.DefaultCellStyle.Font = $script:statBoldFont

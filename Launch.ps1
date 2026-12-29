@@ -42,7 +42,7 @@ try {
         if (![IO.File]::Exists($path275) -or [IO.FileInfo]::new($path275).Length -eq 0) { $file275 }
     })
     if ($bad275.Count) {
-        throw ("Missing or empty files in 2.8.7 - " + ($bad275 -join ', ') + ". Extract the full ZIP into a new folder and run Check Installation.cmd.")
+        throw ("Missing or empty files in 2.10.9 - " + ($bad275 -join ', ') + ". Extract the full ZIP into a new folder and run Check Installation.cmd.")
     }
     & (Join-Path $PSScriptRoot 'Card.ps1')
 } catch {

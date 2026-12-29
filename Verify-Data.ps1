@@ -1,13 +1,13 @@
 ﻿$ErrorActionPreference='Stop'
 $files=@{
     'player-games.zip'='c8b70fff5ae7b480e8c01225d52786c8a5b66e4ac3f8f7aacd990bba803804d0'
-    'Games.ps1'='02f1d801c236ff8792b90574a1bc1f5f9d0943f7562f2fcd7ed02362990ada62'
+    'Games.ps1'='399ce0ded31f069fdf9ec5eff1e49884db07f3d7ccf509045e944ad94eac5bdf'
     'game-logs.zip'='e4577889d4e5ca9ff6fa1ce4ad5a2a333a71fff4e675ae526b5a8772529ea69a'
-    'Release Notes.txt'='c50eb8ab369b581995ed0a5ffeb41f56f40e5742f16cd4a6aafbeceb1ec6f7ec'
-    'Check Installation.vbs'='e26fb0a7fa4d20e75948edb01feb2353a18cf9e8502166eec9844cbd9b2e8be3'
-    'Read Me.txt'='33cc1ec1607189ffd5f77e58883f78aa4a4bdc563f60a8f3446bc0aac5ae39fa'
+    'Release Notes.txt'='d72db40520e38f742dffba9742e5ebb597f2f30a7e7a88cfbc60a13dc9b8adbe'
+    'Check Installation.vbs'='0a2f372a9633710b0c0ab79569ed63e8f96460f1e17a3ef9f9680287fdf4adbe'
+    'Read Me.txt'='f9bb1e4298adf5f1b4a2052d4da725140c5e8579bbf6af553e1197d3df75ce6f'
     'season-stories.zip'='823fe593d3820d97c0a5acf0c39054970cc5adab232fa3d10c519ad9a1c33fe7'
-    'Check Installation.cmd'='f37e74f2f307133eaf98e62ec729ad5bfe2306d7bd370ff42fbb6fd264ee6e9a'
+    'Check Installation.cmd'='c9e04b50dfbdf6cd49179b5509bc880030a4cd35ae9d0c1cef52f4d526528b07'
     'Test-Stability.ps1'='d17bb9860f8ba023d90cc3594068189e8f9d66e8f8751504ca89011a6e7ba7e2'
     'team-themes.json'='3548321809c693646919f8450204474f9511d4316089e0ddd6bd0a9bb7fd1735'
     'Test-DataFolder.ps1'='b504d802d9b1fac3dbc83ea38dc30bafe64a32a7ed3c6e075653109a75db16fe'
@@ -20,13 +20,13 @@ $files=@{
     'uniforms.json'='db3b57b127d232ed0273c0af8b1c07864b459647e69ba7e497e2f70b40a0756b'
     'profiles.zip'='642558fd30db66c811c123f2cac73690a4bb401e604f48333b1aa53aa17517eb'
     'league-ranks.zip'='7c9f06627406fcd0e721906f98e7cfd5fad8a90c080ab43ea11c056601da6b36'
-    'Launch.ps1'='2fd4f9bcbef805a5a1c232fc746d30e922193bd6450e5015df2a8e22893fb456'
+    'Launch.ps1'='177bc8acb24365cf9a4a698f7e00a383222fd9fd1decc78103987268dbc353c4'
     'teams.json'='11d3a3cf91ba8093dc23a73a57ae0ce22c36d6a7c51a2e0e921fc3f7091ea3a5'
     'Retrosheet-credit.txt'='276545b5039439c06b82ee92064884900b779a9bd04e8be3d4001e49660c91fe'
     'history.zip'='f4372cae7c10b00a6d5c1e40237b094dcb0c849ccc815afd085f42460d45f686'
     'Start.cmd'='f674073aeeaf5296bbdb126ba9a3af478520549c48aaa064bc637f829b974e7b'
     'CardHeading.ps1'='1b1d72f8e42dc36dbb2aa48ec1bcd130517fd2dc71f2b6aba74bccea089f7954'
-    'Card.ps1'='9ba8c3e2d0952734cb69b48938d36d8c964eaf441821cf723cb5b2fa4fe4ca30'
+    'Card.ps1'='4317204721b436ab58fe5ac9ba931e367cc89e93a6ecd3387849ad0dd6d84e02'
     'percentiles.zip'='736dbde8c8b2ae5404a039255ad5485198479ab208ecdc6a998e69b663d97b7e'
     'weighted-rates.json'='55b629d00fef3a09b33ac78106f40f9e887c1577e21b55fd10e06899af2fbd95'
     'league-rates.json'='065d7b5b624a5a37251ff9f67a45a54c4d629a00de3db6badcf389248cc7d639'
@@ -73,8 +73,8 @@ foreach ($n in ($files.Keys | Sort-Object)) {
         $failed++
     }
 }
-if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.8.7 into a separate folder." }
-Write-Output "APCB Historical Player Career Helper 2.8.7 - all $($files.Count) checked files match."
+if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.10.9 into a separate folder." }
+Write-Output "APCB Historical Player Career Helper 2.10.9 - all $($files.Count) checked files match."
 
 
 # Parse the packaged PowerShell files without starting the helper.
@@ -82,7 +82,7 @@ foreach ($psFile in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -Fi
     $tokens=$null
     $errors=$null
     $tree=[System.Management.Automation.Language.Parser]::ParseFile($psFile.FullName,[ref]$tokens,[ref]$errors)
-    if ($errors.Count) { throw "$($psFile.Name) failed parsing. $($errors[0].Message)" }
+    if ($errors.Count) { throw "$($psFile.Name) failed parsing at line $($errors[0].Extent.StartLineNumber), column $($errors[0].Extent.StartColumnNumber). $($errors[0].Message)" }
     if ($psFile.Name -eq 'Card.ps1') { $cardTree=$tree }
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem,System.Web.Extensions
@@ -1067,3 +1067,488 @@ try {
     if ($pTotal287[6] -ne '33.1' -or $pTotal287[24] -ne '1.62' -or $pTotal287[23] -ne '4-0') { throw 'Selected pitching totals' }
 } finally { Close-BattingCache282 }
 Write-Output '9 coverage, index and split checks passed.'
+
+try {
+    $bat290=(Get-BattingBlock282 $path282 1986 mattd001).Rows
+    $pit290=(Get-BattingBlock282 $path282 'pitch/1986' clemr001).Rows
+    if ((Get-TeamCut290 $bat290 1986 NYA 86 162) -ne 86) { throw 'NYA schedule including doubleheaders' }
+    if ((Get-TeamCut290 $pit290 1986 BOS 86 161) -ne 18) { throw 'BOS pitching appearances' }
+    if ($null -ne (Get-TeamCut290 $pit290 1986 BOS 86 162)) { throw 'Schedule mismatch' }
+    if ($null -ne (Get-TeamCut290 $bat290 1986 BOS 86 161)) { throw 'Wrong club' }
+    $b290=Get-ProgressTotals290 $bat290 86 $false
+    if ($b290.H -ne 123 -or $b290.HR -ne 14 -or $b290.RBI -ne 59 -or $b290.BA -ne '.335') { throw 'Mattingly through 86' }
+    $p290=Get-ProgressTotals290 $pit290 18 $true
+    if ($p290.IP -ne '145.0' -or $p290.SO -ne 146 -or $p290.ERA -ne '2.48') { throw 'Clemens through 86' }
+    if ($null -ne (Get-ProgressTotals290 $bat290 163 $false)) { throw 'Excess appearances' }
+    if ((Get-Gap290 IP '10.0' '9.2') -ne '+0.1') { throw 'Innings arithmetic' }
+    if ((Get-Gap290 BA '.363' '.335') -ne '+0.028') { throw 'Rate difference' }
+    if ((Get-Gap290 H $null 0) -ne '-') { throw 'Missing statistic' }
+} finally { Close-BattingCache282 }
+Write-Output '10 replay progress checks passed.'
+
+$case291=@{Saved=@{AB=347;HR=18;RBI=84;SO=22};Season=@{AB=677;HR=31;RBI=113;SO=35;H=238};Pitch=$false;Played=86;Length=162}
+$b291=Get-Pace291 $case291
+if ($b291.Rows.Count -ne 3) { throw 'Omit missing values' }
+if ($b291.Rows[0].Cells[1] -ne '31.12' -or $b291.Rows[0].Cells[2] -ne '27.47') { throw 'HR rates' }
+if ($b291.Rows[1].Cells[3] -ne 164 -or $b291.Rows[1].Cells[5] -ne '+51') { throw 'Equal AB RBI' }
+if ($b291.Rows[2].Impact -ge 0) { throw 'Batter strikeout direction' }
+if ($b291.Text -notlike '*Projected 654 AB*') { throw 'Projected AB' }
+$case291.Saved.AB=0
+if ($null -ne (Get-Pace291 $case291)) { throw 'Zero AB' }
+$case291=@{Saved=@{IP='3.1';SO=5;BB=0};Season=@{IP='10.0';SO=9;BB=2};Pitch=$true;Played=1;Length=2}
+$p291=Get-Pace291 $case291
+if ($p291.Rows[0].Cells[1] -ne '13.50' -or $p291.Rows[0].Cells[3] -ne 15) { throw 'Outs conversion' }
+if ($p291.Rows[1].Impact -ne 2) { throw 'Pitcher walks direction' }
+if ($p291.Text -notlike '*Small sample*Projected 6.2 IP*') { throw 'Projected innings' }
+$case291.Length=0
+if ((Get-Pace291 $case291).Text -notlike '*unavailable*') { throw 'Unknown schedule' }
+$case291.Season.IP='0.0'
+if ($null -ne (Get-Pace291 $case291)) { throw 'Zero historical innings' }
+Write-Output '11 pace and workload checks passed.'
+
+foreach ($fn2911 in 'Find-ReplayLines','Get-ReplayStats','Get-OtherStints2911') {
+    $node2911=$cardTree.Find({param($item) $item -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -eq $fn2911},$false)
+    . ([scriptblock]::Create($node2911.Extent.Text))
+}
+$script:mode='pitching'
+$script:replayBytes=[byte[]]::new(3600)
+$fixture2911=@(@('1986',26,'Total','',7,15,'','',33),@('1986',26,'CLE','AL',3,6,'','',12),@('1986',26,'MIN','AL',4,9,'','',21))
+foreach ($i2911 in 1,2,3) {
+    $at2911=1200*($i2911-1)
+    $r2911=$fixture2911[(2-($i2911%2))]
+    $script:replayBytes[$at2911+524]=$r2911[4]
+    $script:replayBytes[$at2911+525]=$r2911[5]
+    $script:replayBytes[$at2911+516]=$r2911[8]
+    $script:replayBytes[$at2911+542]=$i2911
+}
+$pair2911=@('1','2')
+$other2911=Get-OtherStints2911 $pair2911 $fixture2911 2 MIN
+if ($other2911.Count -ne 1 -or $other2911.CLE.G -ne 1) { throw 'Missing prior CLE replay' }
+if ((Get-OtherStints2911 $pair2911 $fixture2911 1 CLE).MIN.G -ne 2) { throw 'Reverse club lookup' }
+if ((Get-OtherStints2911 @(1,2,3) $fixture2911 2 MIN).Count) { throw 'Duplicate CLE card' }
+if ((Get-OtherStints2911 $pair2911 $fixture2911 2 CLE).Count) { throw 'Wrong active card' }
+$script:replayBytes[542]=0
+if ((Get-OtherStints2911 $pair2911 $fixture2911 2 MIN).Count) { throw 'Unplayed prior card' }
+$script:mode='batting'
+$script:replayBytes[932]=80
+$script:replayBytes[937]=21
+$script:replayBytes[272]=17
+$script:replayBytes[2132]=99
+$script:replayBytes[2137]=30
+$bat2911=@(@('1986',26,'CLE','AL',20,80,0,21),@('1986',26,'MIN','AL',25,99,0,30))
+if ((Get-OtherStints2911 $pair2911 $bat2911 2 MIN).CLE.G -ne 17) { throw 'Prior batting stint' }
+Write-Output '6 traded player replay checks passed.'
+
+foreach ($fn2912 in 'Merge-Replay2912','Test-Complete2912') {
+    $node2912=$cardTree.Find({param($item) $item -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -eq $fn2912},$false)
+    . ([scriptblock]::Create($node2912.Extent.Text))
+}
+$clubs2912=@{
+ CLE=@{G=12;W=6;L=4;IP='77.2';ER=41;H=75;BB=35;SO=18;HR=9;OppAB=299}
+ MIN=@{G=1;W=1;L=0;IP='11.1';ER=5;H=12;BB=7;SO=3;HR=3;BF=52;HBP=0;Against='.267'}
+}
+if (!(Test-Complete2912 $clubs2912 $fixture2911 1986)) { throw 'Verified split' }
+if (Test-Complete2912 @{MIN=1;BOS=1} $fixture2911 1986) { throw 'Unmatched split' }
+$sum2912=Merge-Replay2912 $clubs2912.Values pitching
+if ($sum2912.IP -ne '89.0' -or $sum2912.W -ne 7 -or $sum2912.L -ne 4 -or $sum2912.SO -ne 21) { throw 'Heaton combined counts' }
+if ($sum2912.ERA -ne '4.65' -or $sum2912.WHIP -ne '1.449' -or $sum2912.Against -ne '.253') { throw 'Heaton combined rates' }
+if ((Get-ProjectedCount SO $sum2912 85 162) -ne '40') { throw 'Use one team schedule' }
+$clubs2912.MIN.Against=$null
+if ((Merge-Replay2912 $clubs2912.Values pitching).Against) { throw 'Unknown opposing AB' }
+$bats2912=@(@{AB=10;H=4;HR=1;BB=0;HBP=0;SF=0;'2B'=0;'3B'=0},@{AB=30;H=6;HR=0;BB=2;HBP=0;SF=0;'2B'=1;'3B'=0})
+$batSum2912=Merge-Replay2912 $bats2912 batting
+if ($batSum2912.BA -ne '.250' -or $batSum2912.OPS -ne '.636') { throw 'Weighted batting rates' }
+Write-Output '7 combined replay checks passed.'
+
+try {
+    $m292=Get-BattingBlock282 $path282 1986 mattd001
+    $h292=Get-BattingBlock282 $path282 'pitch/1986' heatn001
+    $c292=Get-BattingBlock282 $path282 'pitch/1986' clemr001
+    if ((Get-Timing292 $m292 9 238)[100] -ne '1986-06-24  (#71)') { throw 'Mattingly hits' }
+    if ((Get-Timing292 $m292 12 31)[10] -ne '1986-06-09  (#56)') { throw 'Mattingly homers' }
+    if ((Get-Timing292 $c292 11 238)[100] -ne '1986-06-11  (#12)') { throw 'Clemens strikeouts' }
+    if ((Get-Timing292 $h292 11 90)[20] -ne '1986-05-27  (#9)') { throw 'Heaton strikeouts' }
+    if ($null -ne (Get-Timing292 $h292 11 91)) { throw 'Mismatch timing' }
+    if ($null -ne (Get-Timing292 @{Reliable=$false} 11 90)) { throw 'Unreliable order' }
+    $ctx292=@{Pitch=$true;Year=1986;Columns=@('Season','Age','Team','W');Saved=@{W=7};Actual=@{W=7}
+        Rows=@(@('1984',24,'Total',12),@('1984',24,'A',8),@('1984',24,'B',4),@('1985',25,'C',32),@('1987',27,'D',99))}
+    $goals292=@(Get-Targets292 $ctx292 $h292)
+    if ($goals292[0].Status -ne 'Reached' -or $goals292[1].Status -ne '3 to go') { throw 'Season target' }
+    if ($goals292[2].Goal -ne 33) { throw 'Prior record cutoff' }
+    if ($goals292[3].Count -ne 51 -or $goals292[3].Goal -ne 50) { throw 'Career duplicate' }
+    $ctx292.Saved.W=32
+    if (@(Get-Targets292 $ctx292 $h292)[2].Status -ne 'Tied best') { throw 'Tie' }
+    $ctx292.Saved.W=33
+    if (@(Get-Targets292 $ctx292 $h292)[2].Status -ne 'New best') { throw 'Record' }
+} finally { Close-BattingCache282 }
+Write-Output '11 replay milestone and historical timing checks passed.'
+
+try {
+    $m293=(Get-BattingBlock282 $path282 1986 mattd001).Rows
+    $h293=(Get-BattingBlock282 $path282 'pitch/1986' heatn001).Rows
+    $a293=@(Get-Rolling293 $m293 $false 7)
+    if ($a293.Count -ne 156 -or $a293[-1].Values.OPS -ne '1.096') { throw 'Mattingly rolling OPS' }
+    if ($a293[30].Values.OPS -ne '1.448' -and $a293[30].Values.OPS -ne '1.449') { throw 'Hot stretch' }
+    if (@(Get-Rolling293 $m293 $false 15).Count -ne 148) { throw '15 appearances' }
+    if (@(Get-Rolling293 $h293 $true 30).Count -ne 4) { throw '30 appearances' }
+    if (@(Get-Rolling293 $h293 $true 7)[10].Values.ERA -ne '2.25') { throw 'Heaton best ERA' }
+    if (@(Get-Rolling293 $h293 $true 34).Count) { throw 'Incomplete window' }
+} finally { Close-BattingCache282 }
+$dir293=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+try {
+    $test293=@{Pitch=$true;Saved=@{G=3;IP='9.2';H=7;R=4;ER=3;BB=2;SO=8;HR=1}}
+    $points293=Save-Point293 $test293 'sample' $dir293
+    $test293.Saved=@{G=10;IP='30.0';H=28;R=11;ER=9;BB=8;SO=27;HR=3}
+    $points293=Save-Point293 $test293 'sample' $dir293
+    $delta293=Get-Delta293 $points293['10'] $points293['3'] $true
+    if ($delta293.IP -ne '20.1' -or $delta293.SO -ne 19 -or $delta293.ERA -ne '2.66') { throw 'Saved pitching difference' }
+    if (Get-Delta293 $points293['10'] $points293['2'] $true) { throw 'Missing snapshot' }
+    if ((Save-Point293 $test293 'other' $dir293).ContainsKey('3')) { throw 'Replay isolation' }
+    $test293.Saved.G=4
+    if ((Save-Point293 $test293 'sample' $dir293).ContainsKey('10')) { throw 'Reset detection' }
+    $testBat293=@{G=7;AB=20;R=3;H=8;'2B'=2;'3B'=0;HR=1;RBI=3;BB=0;SO=3;SB=1;CS=0;HBP=0;SF=0}
+    $zero293=@{}
+    foreach ($field293 in $testBat293.Keys) { $zero293[$field293]=0 }
+    if ((Get-Delta293 $testBat293 $zero293 $false).OPS -ne '1.050') { throw 'Saved batting OPS' }
+} finally { if ([IO.Directory]::Exists($dir293)) { [IO.Directory]::Delete($dir293,$true) } }
+Write-Output '11 performance trend checks passed.'
+
+try {
+    $case294=@{Name='Neal Heaton';Pitch=$true;Year=1986;Retro='heatn001';Saved=@{G=13;W=7;SO=21;SV=0};Actual=@{G=33;W=7;SO=90;SV=1}}
+    $block294=Get-BattingBlock282 $path282 'pitch/1986' heatn001
+    $lines294=@(Read-Stories294 $case294 $null)
+    if ($lines294.Count -ne 2 -or $lines294[0].Text -notlike '*13 appearances*7 wins*with 3 in 1986*') { throw 'Combined Heaton comparison' }
+    if ($lines294[1].Text -notlike '*5 wins*1986-08-27*#26*') { throw 'Heaton historical timing' }
+    $case294.Actual.W=8
+    if (@(Get-ReplayStories294 $case294 $block294 $null).Count -ne 1) { throw 'Mismatched decisions' }
+    $case294.Saved.G=34
+    if (@(Get-ReplayStories294 $case294 $block294 $null).Count) { throw 'Past historical season' }
+    $case294=@{Name='Don Mattingly';Pitch=$false;Year=1986;Retro='mattd001';Saved=@{G=86;RBI=84;H=126;HR=18};Actual=@{G=162;RBI=113;H=238;HR=31}}
+    $lines294=@(Read-Stories294 $case294 $null)
+    if ($lines294[0].Text -notlike '*84 RBI*with 59*') { throw 'Mattingly RBI comparison' }
+    if ($lines294[1].Text -notlike '*75 RBI*1986-08-01 #2*#104*') { throw 'Doubleheader timing' }
+    if (@(Get-ReplayStories294 $case294 @{Reliable=$false} $null).Count) { throw 'Uncertain order' }
+    $case294.Saved.G=14
+    $double294=@{}
+    foreach ($key294 in $testBat293.Keys) { $double294[$key294]=2*$testBat293[$key294] }
+    $pts294=@{'0'=$zero293;'7'=$testBat293;'14'=$double294}
+    $form294=@(Get-ReplayStories294 $case294 $null $pts294)
+    if ($form294[0].Text -notlike '*8 for 20*1.050*previous 7*1.050*') { throw 'Consecutive windows' }
+    $pts294.Remove('7')
+    if (@(Get-ReplayStories294 $case294 $null $pts294).Count) { throw 'Missing endpoint' }
+    $nav294=New-InsightState242 'stories' $lines294 $null 'test'
+    if ((Format-Insight242 $nav294 1) -notlike '*75 RBI*') { throw 'Story navigation' }
+} finally { Close-BattingCache282 }
+Write-Output '10 dynamic replay narrative checks passed.'
+
+# Synthetic two-club ledger with one scheduled game and an inactive roster.
+$p295=[byte[]]::new(3600)
+$t295=[byte[]]::new(3000)
+$d295=[byte[]]::new(15000)
+$s295=[byte[]]::new(200)
+$s295[0]=1; $s295[1]=2; $s295[5]=4; $s295[6]=3
+foreach ($n295 in 0,1,2) {
+    $t295[1000*$n295+101]=$n295+1
+    $i295=1200*$n295
+    $p295[$i295+49]=194; $p295[$i295+50]=7
+    if ($n295 -eq 2) { continue }
+    $p295[$i295+272]=1; $p295[$i295+81]=4; $p295[$i295+86]=1
+    $p295[$i295+542]=1; $p295[$i295+543]=1; $p295[$i295+561]=27
+    $p295[$i295+368]=1
+    $p295[$i295+726]=1; $d295[5000*$n295+4317]=27
+}
+$p295[550]=1; $p295[1751]=1; $p295[274]=1; $p295[1754]=1
+$a295=Measure-League295 $p295 $t295 $d295 $s295
+if (!$a295.Balanced -or $a295.Active -ne 2 -or $a295.Used -ne 2) { throw 'Scheduled ledger' }
+if ($a295.FieldOuts -ne 54) { throw 'Defensive offsets' }
+if ((Measure-League295 $p295 $t295 $null $null).Valid) { throw 'Missing schedule' }
+$s295[1]=1
+if ((Measure-League295 $p295 $t295 $null $s295).Valid) { throw 'Self matchup' }
+$s295[1]=2
+$p295[1249]=195
+if ((Measure-League295 $p295 $t295 $null $s295).Years -ne 2) { throw 'Mixed years' }
+$p295[1742]=2
+if ((Measure-League295 $p295 $t295 $null $s295).MixedRoles -ne 1) { throw 'Pitching roles' }
+$p295[1742]=1; $p295[1754]=2
+if ((Measure-League295 $p295 $t295 $null $s295).Delta[0] -ne -1) { throw 'Runs mismatch' }
+$p295[1754]=1; $t295[103]=1
+if ((Measure-League295 $p295 $t295 $null $s295).Duplicates -ne 1) { throw 'Repeated roster slot' }
+$t295[103]=2
+if ((Measure-League295 $p295 $t295 $null $s295).Shared -ne 1) { throw 'Shared roster record' }
+$t295[103]=4
+if ((Measure-League295 $p295 $t295 $null $s295).Bad -ne 1) { throw 'Invalid roster reference' }
+$t295[103]=0; $p295[2672]=1
+if ((Measure-League295 $p295 $t295 $null $s295).Outside -ne 1) { throw 'Unscheduled player' }
+$reject295=$false
+try { Measure-League295 ([byte[]]::new(1199)) $t295 $null $null } catch { $reject295=$true }
+if (!$reject295) { throw 'Truncated file' }
+Write-Output '12 replay league diagnostic checks passed.'
+
+$p295[2672]=0
+$fullBlock=Measure-League295 $p295 $t295 ([byte[]]($d295[0..9334])) $s295
+if ($fullBlock.FieldOuts -ne 54 -or $fullBlock.MissingBlocks -ne 0) { throw 'Short file with complete position arrays' }
+$shortBlock=Measure-League295 $p295 $t295 ([byte[]]($d295[0..9333])) $s295
+if ($shortBlock.FieldOuts -ne 27 -or $shortBlock.MissingBlocks -ne 1) { throw 'Partial position array' }
+$p295[746]=86; $d295[4321]=78; $d295[4322]=8
+$positions=Measure-League295 $p295 $t295 $d295 $s295
+if ($positions.PositionTotals[2] -ne 2126 -or $positions.PositionTotals[0] -ne 54) { throw 'Separate pitcher and first base outs' }
+Write-Output '3 fielding coverage checks passed.'
+
+if ($shortBlock.Coverage -ne 'Incomplete') { throw 'Missing fielding coverage' }
+if ($positions.Uniform -ne 1) { throw 'Uneven position coverage' }
+$p295[754]=7; $d295[4229]=5
+foreach ($i296 in 0,1) {
+    foreach ($j296 in 1..8) {
+        $p295[1200*$i296+726+10*$j296]=1
+        $d295[5000*$i296+4317+2*$j296]=27
+        $d295[5000*$i296+4318+2*$j296]=0
+    }
+}
+$a296=Measure-League295 $p295 $t295 $d295 $s295
+if ($a296.Coverage -ne 'Outs reconcile' -or $a296.PitchMatch -ne 2) { throw 'Complete fielding coverage' }
+if ($a296.Great -ne 7 -or $a296.Poor -ne 5) { throw 'First base play counters' }
+foreach ($j296 in 1..8) { $d295[4317+2*$j296]=26; $d295[9317+2*$j296]=28 }
+$a296=Measure-League295 $p295 $t295 $d295 $s295
+if ($a296.Gap -ne 0 -or $a296.Largest -ne 1 -or $a296.Coverage -ne 'Review required') { throw 'Offsetting club differences' }
+if (!$a296.Balanced -or $a296.PitchMatch -ne 0) { throw 'Separate pitching and fielding status' }
+Write-Output '6 club defense and play counter checks passed.'
+
+$base2100=@{Balanced=$true;Years=1;Starts=2186;Wins=1093;Losses=1093;AB=74973;H=19450;BB=7997;HBP=432;SF=621;SH=844;TB=29718;Runs=10158;ER=9155;Outs=58699}
+$env2100=Get-Environment2100 $base2100
+if (!$env2100.Ready -or $env2100.PA -ne 84867) { throw 'Replay PA' }
+if ([math]::Abs($env2100.RPW-9.970265325) -gt 0.000001) { throw 'Runs per win' }
+if ([math]::Abs($env2100.OBP-0.331802) -gt 0.000001 -or [math]::Abs($env2100.SLG-0.396383) -gt 0.000001) { throw 'Batting environment' }
+if ([math]::Abs($env2100.ERA-4.211060) -gt 0.000001 -or [math]::Abs($env2100.WHIP-1.402767) -gt 0.000001) { throw 'Pitching environment' }
+if ([math]::Abs($env2100.Pool-450.316) -gt 0.000001 -or [math]::Abs($env2100.Position-256.68012) -gt 0.000001) { throw 'Replacement allocation' }
+if ([math]::Abs(($env2100.PositionRate*84867/600+$env2100.PitchRate*58699/27)/$env2100.RPW-450.316) -gt 0.000001) { throw 'Replacement conservation' }
+if ([math]::Abs((Get-RunContext2100 5 1.1 0.9)-4.95) -gt 0.000001) { throw 'League and park multipliers' }
+foreach ($key2100 in 'Balanced','Years','Wins','Outs','AB','Runs') {
+    $bad2100=$base2100.Clone()
+    $bad2100[$key2100]=0
+    if ($key2100 -eq 'Years') { $bad2100.Years=2 }
+    if ((Get-Environment2100 $bad2100).Ready) { throw "Expected withheld model for $key2100" }
+}
+if (!$a295.Environment.Ready -or $a295.Environment.PA -ne 8) { throw 'Roster to model integration' }
+Write-Output '14 replay WAR foundation checks passed.'
+
+$test2101=@{G=86;AB=351;H=127;'2B'=27;'3B'=0;HR=19;BB=36;HBP=0;SF=6;SH=0;SB=0;CS=0;GIDP=9;R=0;RBI=0;IBB=0;SO=0}
+$model2101=$env2100.Clone()
+$model2101.BatPerPA=16279.01/84867
+$model2101.StealPerPA=9.0/84867
+$one2101=Measure-Offense2101 $test2101 $model2101
+if ($one2101.PA -ne 393) { throw 'Offensive PA' }
+if ([math]::Abs($one2101.Bat-29.245564) -gt 0.00001) { throw 'Batting runs' }
+if ([math]::Abs($one2101.Steal+0.041677) -gt 0.00001) { throw 'Steal runs' }
+if ([math]::Abs($one2101.Credit-11.850936) -gt 0.00001) { throw 'Replacement runs' }
+if ([math]::Abs($one2101.Wins-4.117726) -gt 0.00001) { throw 'Offensive wins' }
+$other2101=$test2101.Clone()
+$other2101.GIDP=0
+if ((Measure-Offense2101 $other2101 $model2101).Wins -ne $one2101.Wins) { throw 'GIDP exclusion' }
+$other2101.SB=15; $other2101.CS=5
+$two2101=Measure-Offense2101 $other2101 $model2101
+if ([math]::Abs($two2101.Steal-$one2101.Steal-1) -gt 0.00001) { throw 'Stealing weights' }
+$joined2101=Merge-Replay2912 @($test2101,$other2101) batting
+if ([math]::Abs((Measure-Offense2101 $joined2101 $model2101).Wins-$one2101.Wins-$two2101.Wins) -gt 0.00001) { throw 'Combined offense' }
+if (Measure-Offense2101 $test2101 @{Ready=$false}) { throw 'Disabled model' }
+$other2101.H=1
+if (Measure-Offense2101 $other2101 $model2101) { throw 'Invalid singles' }
+$other2101.Remove('CS')
+if (Get-Events2101 $other2101) { throw 'Incomplete line' }
+if ([math]::Abs($a295.Environment.BatPerPA-0.1375) -gt 0.00001) { throw 'League event baseline' }
+Write-Output '12 offensive replay WAR checks passed.'
+
+$pm2102=$env2100.Clone()
+$pm2102.PitchContext=New-PitchContext2102 58699 10158 30313 5015 12041 2164
+$starter2102=@{G=17;GS=17;IP='134.2';R=33}
+$closer2102=@{G=25;GS=0;IP='23.1';R=0}
+$ace2102=Measure-Pitch2102 @($starter2102) $pm2102
+$save2102=Measure-Pitch2102 @($closer2102) $pm2102
+if ($ace2102.Outs -ne 404 -or $save2102.Outs -ne 70) { throw 'Pitching outs' }
+if ([math]::Abs($ace2102.Wins-4.870549) -gt 0.00001) { throw 'Clemens estimate' }
+if ([math]::Abs($save2102.Wins-1.517644) -gt 0.00001) { throw 'Righetti estimate' }
+$heaton2102=Measure-Pitch2102 @(@{G=12;GS=12;IP='77.2';R=47},@{G=2;GS=2;IP='12.1';R=8}) $pm2102
+if ($heaton2102.Outs -ne 270 -or [math]::Abs($heaton2102.Wins+0.049310) -gt 0.00001) { throw 'Combined Heaton estimate' }
+$combined2102=Measure-Pitch2102 @($starter2102,$closer2102) $pm2102
+if ([math]::Abs($combined2102.Wins-$ace2102.Wins-$save2102.Wins) -gt 0.000001) { throw 'Role change across stints' }
+$mix2102=Measure-Pitch2102 @(@{G=3;GS=2;IP='10.0';R=4}) $pm2102
+if (!$mix2102.Mixed -or $mix2102.Role -ne 0) { throw 'Mixed role neutrality' }
+if ((New-PitchContext2102 700 80 299 30 401 50).Adjusted) { throw 'Small sample' }
+if (Measure-Pitch2102 @(@{G=1;GS=0;IP='1.3';R=0}) $pm2102) { throw 'Invalid innings' }
+if (Measure-Pitch2102 @(@{G=1;GS=2;IP='1.0';R=0}) $pm2102) { throw 'Invalid starts' }
+if ((Measure-Pitch2102 @(@{G=1;GS=0;IP='0.0';R=2}) $pm2102).Net -ne -2) { throw 'Zero outs' }
+if (Measure-Pitch2102 @($starter2102) @{Ready=$false}) { throw 'Unavailable league' }
+if (!$a295.Environment.PitchContext -or $a295.Environment.PitchContext.Outs -ne 54) { throw 'Pitch ledger integration' }
+$pc2102=$pm2102.PitchContext
+if ([math]::Abs($pc2102.Starter*30313+$pc2102.Relief*12041) -gt 0.000001) { throw 'Role balance' }
+Write-Output '13 pitching WAR checks passed.'
+
+$dm2103=@{Ready=$true;RPW=9.970265325;FieldRows=@{};Positions=@{}}
+$dm2103.Positions[2]=@{Outs=58358;Ch=21357;E=179;Net=-30}
+$dm2103.Positions[5]=@{Outs=58358;Ch=10621;E=386;Net=136}
+$dm2103.FieldRows[1]=@{2=@{Outs=2126;Ch=799;E=5;Net=2}}
+$dm2103.FieldRows[2]=@{5=@{Outs=2081;Ch=377;E=8;Net=32}}
+$first2103=Measure-Defense2103 @(1) $dm2103
+$short2103=Measure-Defense2103 @(2) $dm2103
+if (!$first2103 -or $first2103.Summary -ne '1B 708.2 IP') { throw 'Fielding innings' }
+if ([math]::Abs($first2103.Errors-1.187676) -gt 0.00001) { throw 'Errors per chance' }
+if ([math]::Abs($first2103.Plays-1.082518) -gt 0.00001) { throw 'Net plays per out' }
+if ([math]::Abs($first2103.Position+5.832647) -gt 0.00001) { throw 'First base adjustment' }
+if ([math]::Abs($first2103.Wins+0.357308) -gt 0.00001) { throw 'First base value' }
+if ([math]::Abs($short2103.Wins-1.735128) -gt 0.00001) { throw 'Shortstop value' }
+$pair2103=Measure-Defense2103 @(1,2) $dm2103
+if ([math]::Abs($pair2103.Wins-$first2103.Wins-$short2103.Wins) -gt 0.000001) { throw 'Combined defense' }
+if (Measure-Defense2103 @(1,1) $dm2103) { throw 'Duplicate card' }
+if (Measure-Defense2103 @(1,3) $dm2103) { throw 'Missing card' }
+if (Measure-Defense2103 @(1) $a295.Environment) { throw 'Pitcher only' }
+if (Measure-Defense2103 @(1) $shortBlock.Environment) { throw 'Incomplete data' }
+$dm2103.Positions[2].Ch=0
+if (Measure-Defense2103 @(1) $dm2103) { throw 'Zero chances' }
+Write-Output '12 defensive WAR checks passed.'
+
+$dm2103.Positions[2].Ch=21357
+$model2101.FieldRows=$dm2103.FieldRows
+$model2101.Positions=$dm2103.Positions
+$bat2104=Get-Values2104 batting $test2101 $null @(1) $model2101
+if ((Format-Wins2104 $bat2104.bWAR) -ne '3.8') { throw 'Mattingly combined WAR' }
+if ((Format-Wins2104 $bat2104.dWAR) -ne '-0.4') { throw 'Mattingly defense' }
+if ([math]::Abs($bat2104.bWAR-$one2101.Wins-$first2103.Wins) -gt 0.00001) { throw 'Premature rounding' }
+if ((Get-Values2104 batting $test2101 $null @(3) $model2101).Count) { throw 'Missing fielding coverage' }
+if ((Get-Values2104 batting $test2101 $null @(1,1) $model2101).Count) { throw 'Repeated card' }
+$dm2103.FieldRows[3]=@{2=$dm2103.FieldRows[1][2];5=$dm2103.FieldRows[2][5]}
+$field2104=Get-Values2104 fielding $null $null @(3) $dm2103
+if ($field2104.Primary -ne '1B') { throw 'Primary position' }
+if ([math]::Abs($field2104.dWAR-$pair2103.Wins) -gt 0.00001) { throw 'Multiple positions' }
+$p2104=Get-Values2104 pitching $null @($starter2102,$closer2102) @() $pm2102
+if ($p2104.bWAR -ne $combined2102.Wins -or $p2104.ContainsKey('dWAR')) { throw 'Pitching roles' }
+if ((Format-Wins2104 $heaton2102.Wins) -ne '0.0') { throw 'Negative zero' }
+if ((Format-Wins2104 $ace2102.Wins) -ne '4.9') { throw 'Starter grid' }
+if ((Format-Wins2104 $save2102.Wins) -ne '1.5') { throw 'Reliever grid' }
+if ((Get-Values2104 pitching $null @($starter2102) @() @{Ready=$false}).Count) { throw 'Unavailable model' }
+Write-Output '12 replay WAR grid checks passed.'
+
+& {
+    $previous21041=$script:timer
+    try {
+        $form=@{IsDisposed=$false;Disposing=$false}
+        $script:timer=[pscustomobject]@{Enabled=$true}
+        $script:timer | Add-Member ScriptMethod Stop { $this.Enabled=$false }
+        $script:timer | Add-Member ScriptMethod Start { $this.Enabled=$true }
+        function Show-WarDetails21041 {
+            if ($script:timer.Enabled) { throw 'Unexpected refresh during WAR dialog' }
+            if ($fail21041) { throw 'Simulated close failure' }
+        }
+        $fail21041=$false
+        Show-War2102
+        if (!$script:timer.Enabled) { throw 'Timer failed to resume' }
+        $script:timer.Enabled=$false
+        Show-War2102
+        if ($script:timer.Enabled) { throw 'Disabled timer restarted' }
+        $script:timer.Enabled=$true
+        $fail21041=$true
+        try { Show-War2102; throw 'Missing simulated failure' }
+        catch { if ($_.Exception.Message -ne 'Simulated close failure') { throw } }
+        if (!$script:timer.Enabled) { throw 'Timer lost after failure' }
+    } finally { $script:timer=$previous21041 }
+}
+if ((Get-Command Show-WarDetails21041).Definition.Contains('$summary=')) { throw 'Card summary shadowed' }
+Write-Output '4 replay WAR dialog checks passed.'
+
+if ((Get-Balance2105 Test @(1.2,-1.2) 0 0) -notlike '*Balanced') { throw 'Zero balance' }
+if ((Get-Balance2105 Test @(1.2,-1.199) 0 0) -notlike '*Review') { throw 'Hidden rounding drift' }
+if ((Get-Balance2105 Test @(1) 1 1) -notlike '*unavailable*') { throw 'Incomplete pool' }
+if ((Get-Calibration2105 @() @{Ready=$false}) -notlike 'Unavailable*') { throw 'Invalid league' }
+$cal2105=(Get-Calibration2105 @(@{Bat=$test2101;Pitch=@{}}) $model2101) -join ' '
+if ($cal2105 -notlike '*Offense | 1 cards*Review*') { throw 'Partial offense sample' }
+$pit2105=(Get-Calibration2105 @(@{Bat=@{};Pitch=$starter2102}) $pm2102) -join ' '
+if ($pit2105 -notlike '*Pitching | 1 cards*Role runs*') { throw 'Pitching sample' }
+Write-Output '6 replay WAR calibration checks passed.'
+
+$cols2106='Season','Age','Team','bWAR'
+$rows2106=@(@('1984',20,'AAA','7.0'),@('1984',20,'BBB','-2.0'),@('1984',20,'Total','5.0'),@('1987',23,'AAA','9.0'))
+$x2106=Get-Pace2106 3 81 162 $true 1986 '4.0' $rows2106 $cols2106
+if (!$x2106.Best -or $x2106.Peak -ne 5 -or $x2106.Wins -ne 6 -or $x2106.Actual -ne 4) { throw 'WAR pace prior totals' }
+if (Get-Pace2106 2 31 162 $true 1986 '' @() $cols2106) { throw 'Early WAR pace' }
+if (Get-Pace2106 2 82 162 $false 1986 '' @() $cols2106) { throw 'Unknown schedule' }
+if (Get-Pace2106 $null 82 162 $true 1986 '' @() $cols2106) { throw 'Missing WAR' }
+if ((Get-Pace2106 -1 154 154 $true 1986 '' @() $cols2106).Label -ne 'Final') { throw 'Completed season' }
+if ((Get-Pace2106 2 32 160 $true 1986 '' $rows2106 $cols2106).Best) { throw 'Early career claim' }
+if ((Get-Pace2106 2.5 81 162 $true 1986 '' $rows2106 $cols2106).Best) { throw 'Tied peak' }
+if ((Get-Pace2106 0 81 162 $true 1986 '' @() $cols2106).Text -notlike '*0.0*') { throw 'Zero pace' }
+if ((Format-Wins2104 (Get-Pace2106 2.261026 83 161 $true 1986 '5.6' @() $cols2106).Wins) -ne '4.4') { throw 'Smith WAR pace' }
+Write-Output '9 replay WAR projection checks passed.'
+
+$demo2107=@(
+    @{Group='trade';Name='Player A';Club=1;Code='CLE';League=2;Id=1;Arm=@{Wins=1.25;Outs=233}}
+    @{Group='trade';Name='Player A';Club=2;Code='MIN';League=2;Id=2;Arm=@{Wins=-0.25;Outs=37}}
+    @{Group='third';Name='Player A';Club=3;Code='BOS';League=2;Id=3;Arm=@{Wins=1.001;Outs=22}}
+    @{Group='fourth';Name='Player B';Club=4;Code='STL';League=1;Id=4;Off=@{Wins=0.53;PA=326};Def=@{Wins=1.74}}
+    @{Group='fifth';Name='Player C';Club=4;Code='STL';League=1;Id=5;Off=@{Wins=4;PA=400}}
+)
+$ranks2107=@(Get-Ranks2107 $demo2107 1 -1 0)
+if ($ranks2107.Count -ne 2 -or $ranks2107[0].Id -ne 3) { throw ("Raw rank or duplicate identity. Expected 3=1.001 then 1=1. Received $($ranks2107.Count) rows: "+(@(foreach ($item21071 in $ranks2107) { "$($item21071.Id)=$($item21071.Score)" }) -join ', ')) }
+if ($ranks2107[1].Score -ne 1 -or $ranks2107[1].Outs -ne 270) { throw 'Combined pitching rank' }
+if ((Get-Ranks2107 $demo2107 1 2 1).Score -ne 1.25) { throw 'Team stint' }
+if (@(Get-Ranks2107 $demo2107 1 1 0).Count) { throw 'League filter' }
+if (@(Get-Ranks2107 $demo2107 0 -1 0).Count -ne 1) { throw 'Missing defense' }
+if ((Get-Ranks2107 $demo2107 2 1 0).Score -ne 1.74) { throw 'Defense rank' }
+if (@(Get-Ranks2107 $demo2107 3 -1 0)[0].Player -ne 'Player B') { throw 'MVP ranking' }
+if (@(Get-Ranks2107 $demo2107 4 -1 0)[0].Id -ne 3) { throw 'Cy Young ranking' }
+$many2107=@(foreach ($n2107 in 1..12) { @{Group="c$n2107";Name="P$n2107";Club=1;Code='CLE';League=2;Id=$n2107;Arm=@{Wins=$n2107;Outs=15}} })
+if (@(Get-Ranks2107 $many2107 4 -1 0).Count -ne 10) { throw 'Shortlist length' }
+if (@(Get-Ranks2107 $demo2107 '1' '-1' '0').Count -ne 2) { throw 'Text filter conversion' }
+if ((Get-Ranks2107 $demo2107 1 -1 2).Score -ne -0.25) { throw 'Negative team value' }
+if ($ranks2107[1].Clubs -ne 'CLE + MIN') { throw 'Trade labels' }
+Write-Output '12 replay leaderboard checks passed.'
+
+foreach ($sample21073 in @(@(1024,700,19,16),@(1366,728,24,21),@(2048,1140,29,23),@(4096,2280,55,43))) {
+    $size21073=Get-LeaderLayout21073 @sample21073
+    if ($size21073.Width -ge $sample21073[0] -or $size21073.Height -ge $sample21073[1]) { throw 'Leaderboard window bounds' }
+    if ($size21073.Row -lt ($sample21073[2]+12) -or $size21073.Header -le $size21073.Row) { throw 'Leaderboard line spacing' }
+}
+Write-Output '4 leaderboard sizing scenarios passed.'
+
+$arms2108=@(Get-Ranks2107 $demo2107 5 -1 0)
+if ($arms2108.Count -ne 2 -or $arms2108[0].Score -ne 4) { throw 'Offense-only eligibility' }
+$fixture2108=@{Ready=$true;RPW=10.0;Positions=@{};FieldRows=@{}}
+$fixture2108.Positions[5]=@{Ch=100;E=2;Net=0;Outs=540}
+$clubs2108=@{}; $owners2108=@{}
+foreach ($i2108 in 1,2) {
+    $owners2108[$i2108]=$i2108
+    $clubs2108[$i2108]=[int[]]::new(10)
+    $clubs2108[$i2108][9]=270
+    $clubs2108[$i2108][1]=270
+    $fixture2108.FieldRows[$i2108]=@{5=@{Ch=50;E=(2*$i2108-2);Net=0;Outs=270}}
+}
+$pm2108=@{Ready=$true;RPW=10.0;PitchRate=0.9;PitchContext=(New-PitchContext2102 540 90 0 0 0 0)}
+$pm2108.Support2108=Get-Support2108 $fixture2108 $owners2108 $clubs2108
+$line2108=@{G=2;GS=2;IP='9.0';R=4;Record2108=1}
+$other2108=$line2108.Clone()
+$other2108.Record2108=2
+$a2108=Measure-Pitch2102 @($line2108) $pm2108
+$b2108=Measure-Pitch2102 @($other2108) $pm2108
+if (!$a2108.AdjustedDefense -or [math]::Abs($a2108.Support+0.07) -gt 0.000001) { throw 'Positive defensive support' }
+if ([math]::Abs($b2108.Support-0.07) -gt 0.000001) { throw 'Negative defensive support' }
+$pair2108=Measure-Pitch2102 @($line2108,$other2108) $pm2108
+if ([math]::Abs($pair2108.Wins-$a2108.Wins-$b2108.Wins) -gt 0.000001 -or $pair2108.Support -ne 0) { throw 'Team changes' }
+$other2108.Record2108=9
+if ((Measure-Pitch2102 @($line2108,$other2108) $pm2108).AdjustedDefense) { throw 'Unknown club' }
+$clubs2108[1][1]=200
+if (Get-Support2108 $fixture2108 $owners2108 $clubs2108) { throw 'Club innings gap' }
+Write-Output '6 defensive support and offense leaderboard checks passed.'
+
+$pool2109=@{Position=2;Pitching=1;Pool=3}
+if ((Get-PoolCheck2109 @(1,1) @(1) @(0) $pool2109 0) -notlike '*Balanced') { throw 'Pool balance' }
+if ((Get-PoolCheck2109 @(2.1) @(0.9) @(0) $pool2109 0) -notlike '*Review') { throw 'Offsetting drift' }
+if ((Get-PoolCheck2109 @(2) @(1) @() $pool2109 0) -notlike '*unavailable*') { throw 'Missing fielders' }
+foreach ($sample2109 in @(@('Pitching',60),@('Offensive',100),@('Defensive',300))) {
+    if ((Get-Sample2109 $sample2109[0] ($sample2109[1]-1)) -notlike 'Small*') { throw 'Early sample' }
+    if ((Get-Sample2109 $sample2109[0] $sample2109[1]) -like 'Small*') { throw 'Threshold sample' }
+}
+$trade2109=@(foreach ($i2109 in 1..3) {
+    @{Group='trade';Id=$i2109;Name='Test';Club=$i2109;League=$i2109;Code="T$i2109";Off=@{Wins=0.5;PA=32};Def=@{Wins=-0.25}}
+})
+$total2109=Get-Ranks2107 $trade2109 0 -1 0
+if ($total2109.Score -ne 0.75 -or $total2109.PA -ne 96) { throw 'Three team WAR' }
+if ((Get-Ranks2107 $trade2109 0 2 0).Score -ne 0.25) { throw 'League stint WAR' }
+if ((Measure-Defense2103 @(1,2) $fixture2108).FieldOuts -ne 540) { throw 'Field workload' }
+Write-Output '12 WAR pool, workload and trade checks passed.'

@@ -1,4 +1,4 @@
-APCB Historical Player Career Helper 2.8.7 | December 26, 2026
+APCB Historical Player Career Helper 2.10.9 | December 29, 2026
 
 GET STARTED IN WINDOWS
 
@@ -174,3 +174,276 @@ Close the new build and start the previous copy from its original folder.
 Keep a copy of any updated nickname-overrides.csv before removing a build.
 Credits and source notes remain in the package. See Release Notes.txt
 for changes since 2.4.0 and the project link.
+
+2.10.9 | Replay WAR validation
+Replay data check now compares the full WAR pool and its three components.
+Review means at least one unrounded total differs by 0.00001 wins or more.
+The audit counts cards by contribution, including offense-only players.
+Filtered leaderboard totals can differ. Verified trades combine after filtering.
+
+The defensive sensitivity check halves the provisional 0.35 runs per
+above-average net Great/Poor play to 0.175 for comparison only. It reports
+the largest absolute change and how many cards shift by at least 0.25 WAR.
+This tests reliance on the weight. It cannot establish actual runs saved.
+
+Replay WAR details flag fewer than 100 batting PA, 20 pitching innings or
+100 defensive innings on the corresponding tab. These are caution thresholds,
+not eligibility rules. Rankings and estimates use the same unrounded values.
+Offense includes batting, stealing and replacement credit. Defense adds
+error prevention, Great/Poor plays and position once. Pitching uses all runs
+allowed, role, replacement and eligible team defense by stint. Park effects,
+relief leverage and DH position adjustments remain excluded. APCB estimates
+are independent of Baseball-Reference WAR and never enter historical totals.
+
+2.10.8 | Pitching WAR and offensive leaders
+Replay WAR now estimates team defensive support per pitching out.
+Each stint uses its own club. Better fielding reduces credit assigned
+to pitchers. Positional bonuses are excluded. The adjustment is skipped
+if the league fielding checks fail, any club has more than a 5% gap
+in recorded outs, or the defensive runs do not balance. This is a
+team estimate. It cannot identify which pitcher benefited on each play.
+Replay data check reports coverage and net adjustment runs.
+View Options > Replay WAR leaderboards > Offense only includes hitters
+without fielding innings. DH usage, park factors and relief leverage
+remain unverified and are not assigned speculative values.
+Historical statistics and the default career grid are unchanged.
+
+2.10.7.3 | Leaderboard readability
+The leaderboard uses the career grid fonts with room above and below
+each line. Filters and notes use the detail dialog font. The window
+opens wider and taller, with wrapping controls and a resizing footer.
+Rankings and WAR estimates are unchanged.
+
+2.10.7.2 | Windows PowerShell compatibility
+The leaderboard now builds records one property at a time and uses
+a numeric sort key. Installation errors include source line and column.
+
+2.10.7.1 | Leaderboard ranking fix
+Use integer filters for both installation checks and the live window.
+Accumulate each verified identity separately and rank by unrounded
+numeric WAR before applying award shortlist limits. No formula changes.
+
+2.10.7 | Replay WAR leaderboards
+Open View Options > Replay WAR leaderboards. Choose Position players,
+Pitchers, Defense, MVP candidates or Cy Young candidates. League and
+team filters apply before verified stints are added. NL and AL refer
+to standard schedule slots 1 and 2. Custom leagues may use other labels.
+The list uses saved games only. Close and reopen after a save.
+The last column ranks by the selected category before rounding.
+Off, Def and Pitch show component wins. Position WAR requires offense
+and eligible fielding data, so a DH-only card is omitted. Defense is
+experimental. MVP uses the higher of position and pitching WAR.
+Cy Young uses pitching WAR. Both shortlists show up to ten players.
+These are independent APCB estimates, not official award votes.
+Duplicate names remain separate unless one historical identity and
+unique real stat lines verify the team stints. Mixed years and saves
+with unreconciled league totals cannot supply a WAR leaderboard.
+
+2.10.6 | Replay WAR projections
+In Batting or Pitching, select View Options > Replay WAR. Use F7 to
+cycle Replay Insights. Projections use saved WAR and team progress,
+starting at 20% of a known schedule. A verified combined season uses
+the active team's progress once. Incomplete stints and offense-only
+estimates are excluded. Historical bWAR is a separate benchmark.
+From halfway onward, a pace above all verified earlier season values
+is flagged. Season totals take priority over individual club lines.
+The career grid continues to display earned WAR only.
+
+2.10.5 | Replay WAR calibration
+Replay data check now compares unrounded offensive and pitching wins
+with their replacement pools and defensive wins with zero. It reports
+card ranges, role adjustments, defensive components and coverage gaps.
+Separate team stints count separately. Balanced totals do not establish
+individual accuracy. The extra calculations run only in the diagnostic.
+Player values and the main card layout remain unchanged.
+
+2.10.4.1 | Replay WAR refresh fix
+Pauses automatic card refresh while Replay WAR is open and restores the
+previous timer state on close. Separates dialog text from the main card
+summary control to prevent a BackColor exception during team changes.
+No WAR formulas or saved season files changed.
+
+2.10.4 | Replay WAR in the career grid
+Green replay rows use independent experimental APCB estimates from the
+last saved games. Historical Baseball-Reference values and career totals
+are unchanged. Batting bWAR adds offense and defense before rounding.
+The dWAR column is already included. Pitching bWAR uses pitching alone.
+Fielding shows dWAR once per club at the position with the most saved
+outs. The estimate includes all eligible positions for that club.
+Missing estimates stay blank. For example, a DH without fielding innings
+can still see offensive WAR under Batting > View Options > Replay WAR.
+Verified traded-player totals use saved stints. Defense remains provisional
+because fielding coverage and Great/Poor play weights are uncertain.
+The helper reuses the league calculation until the saved files change.
+
+2.10.3 | Experimental defensive WAR
+Enable replay stats and choose Fielding > View Options > Replay WAR.
+The club label identifies included cards. Position innings use baseball thirds.
+Errors avoided vs. each position's rate per chance earn 0.70 runs. Great minus
+Poor above that position's rate per out earns 0.35 runs per play. Both weights
+are provisional assumptions. Position runs per 1,458 innings are C +12, 1B -12,
+2B +3, 3B +2, SS +8, LF/RF -7.5 and CF +2. Divide by replay runs per win.
+No second replacement credit. Pitcher fielding and DH time are excluded.
+This is a defensive contribution estimate, independent of historical dWAR.
+Play counters are provisional and APC Runs Saved is unverified. Recorded
+outs are used without filling gaps. Missing blocks, inconsistent C through RF
+coverage or a league gap over 2 percent suppress the defensive estimate.
+Batting and pitching estimates are unchanged. Combined WAR remains pending.
+
+2.10.2.1 | Replay WAR display fix
+Larger text, measured numeric columns and compact calculation details.
+The batting and pitching windows reflow when resized and reserve scrollbar
+space. WAR calculations and saved data are unchanged.
+
+2.10.2 | Pitching WAR and redesigned replay detail windows
+Enable replay stats and choose Batting or Pitching > View Options > Replay WAR.
+Open Show calculation details for the method. Reopen after saving to refresh.
+All estimates are experimental. The career grid and historical WAR are unchanged.
+
+Pitching starts with league runs per out times outs pitched, minus all runs
+allowed. Once starter-only and relief-only cards each reach 300 outs in aggregate,
+the adjustment is the group's runs per out minus their combined runs per out,
+times the player's outs. Mixed-role cards stay neutral. Verified combined stints
+are scored separately and summed before rounding. This is an observed group
+difference, not an isolated measure of role difficulty. Replacement credit uses
+the pitching pool per out. No park, team defense or leverage adjustment.
+
+2.10.1 | Experimental offensive replay WAR
+Enable replay stats, select a hitter and choose Batting > View Options >
+Replay WAR. Reopen the window after a save to refresh. Only verified combined
+stints from the replay board are pooled. Check the club label for coverage.
+
+This independent estimate uses saved totals, including walks of all kinds.
+Weights in runs are 0.55/0.80/1.10/1.40 for singles through homers, 0.33 per
+walk, 0.35 per HBP, +0.20 per steal and -0.40 per caught stealing. Each
+component subtracts the pooled replay rate per estimated PA. Add position-player
+replacement credit and divide by runs per win before rounding. These fixed
+weights are experimental. No GIDP, other baserunning, park, position or fielding
+adjustments are applied. This is not historical WAR or a full player valuation.
+
+2.10.0 | Replay WAR foundation
+Open View Options > Replay data check. While open, the report checks for
+changed save files every 10 seconds. It uses saved games only. No individual
+WAR appears in the career grid. Historical stats and APC saves are unchanged.
+
+The experimental APCB model pools scheduled clubs. League and park multipliers
+stay at 1.00 until replay-specific factors can be validated. Mixed player years,
+unbalanced totals and missing scoring data suppress estimates. Custom single-year
+leagues use the same assumptions. Fielding remains a separate diagnostic.
+
+Estimated PA = AB + BB + HBP + SF + SH. Interference is omitted. Runs per win
+= 3 + 1.5 times runs per team game. Replacement wins are the difference between
+a .500 and .294 club multiplied by team games played (two starts per game).
+Position players receive 57% of this pool and pitchers 43%. Convert each share
+to runs and scale by all estimated PA or pitching outs. These credits are
+model assumptions, not individual performance or Baseball-Reference WAR.
+
+2.9.6 | Defensive diagnostics and stabilization
+View Options > Replay data check separates batting and pitching reconciliation
+from fielding coverage. Club comparisons use only clubs whose eight non-pitcher
+positions agree. A positive gap means fewer fielding outs than pitching outs.
+Great and Poor are provisional saved counters. Missing defensive blocks suppress
+club comparisons and Poor counts. No inferred Runs Saved, WAR or save changes.
+
+2.9.5.1 | Replay data check
+Validate fielding bytes per active card. Report raw outs by position and
+count numbered box scores separately from FLM files. No WAR calculated.
+
+2.9.5 | Custom league validation and WAR research
+
+Open a player and choose View Options > Replay data check. Copy report
+copies aggregate diagnostics only. No data is uploaded. The report scans
+the active saved season on demand and does not edit the APC save.
+Records shared across clubs are excluded. Separate cards stay separate.
+Unscheduled teams are excluded only with a readable schedule. If no
+schedule can be verified, all rosters are inspected provisionally.
+Review required means a cross-check needs investigation, not a corrupt
+season. A tie, trade, special schedule or inactive roster can matter.
+Reconciled counts do not establish that player identity or WAR is valid.
+Event files are counted by filename hints only. No WAR is estimated.
+
+Projection clocks now reject unscheduled rosters or starts exceeding
+the schedule. Saved stories are reused across live-only refreshes.
+
+2.9.4 | Dynamic replay narratives
+
+On Batting or Pitching, enable Show replay stats and Replay insight
+in View Options. Click the insight strip or press F7 to cycle stories.
+Right-click or Shift+F7 goes back. New stories use saved totals only.
+
+Compare the same number of player appearances, including verified
+combined stints. Milestone dates refer to historical games only.
+Recent form uses the shortest available 7, 15 or 30 appearance window
+with enough playing time and matching snapshots. A previous window
+appears only with a verified baseline. No new online services required.
+
+2.9.3 | Performance trends
+
+On Batting or Pitching choose View Options > Performance trends.
+Select 7, 15 or 30 player appearances. Historical windows run newest
+first. Best and worst use displayed OPS (higher) or ERA (lower).
+The historical comparison at APC G ends at your saved appearance count.
+
+The helper stores saved totals locally under %LOCALAPPDATA%\APC Career Card\Trends
+when viewing a verified replay. Revisit the same player and discipline
+after exactly 7, 15 or 30 more appearances. Latest and previous APC
+windows require both endpoints. No estimates are used for missed saves.
+A combined season has its own history. Counts moving backward reset the
+series. Clear the Trends folder with the helper closed when replacing
+a save in the same folder. No APC files are changed.
+
+2.9.2 | Replay milestones and personal records
+
+From Batting or Pitching choose View Options > Replay milestones.
+See the latest season threshold and the next goal, prior personal
+highs and career milestones. Career counts use historical totals
+before the selected season plus saved replay stats. Combined records
+use each season once. Save the game and reopen the window to refresh.
+Historical dates and player appearance numbers require ordered logs
+and a matching season count for the stat. Replay dates are unknown.
+
+2.9.1.2 | Combined replay totals
+
+With verified replay records for every historical club, batting and
+pitching show a Replay Total and compare it with the historical Total.
+The live card replaces its saved stint only in the current totals.
+Counting projections use combined saved stats and the open team's
+schedule once. Rates use combined current stats. Ambiguous live opponent
+at-bats leave BAA blank. Incomplete matches keep the club comparison.
+
+2.9.1.1 | Traded player replay rows
+
+Batting and Pitching can show saved replay rows for other clubs while
+one team card is open. The dashboard and live updates stay with the
+selected team. The historical Total is unchanged. Other rows require
+separate saved appearances and unique historical stat matches for the
+same player and season. Missing or ambiguous records are skipped.
+
+2.9.1 | Replay pace and workload
+
+Open Batting or Pitching > View Options > Compare replay progress > Pace.
+APC rate uses saved stats. Hist. rate uses the original full season.
+Rates are per 600 AB or per nine innings. At same AB or IP estimates
+the count at the historical workload. Gap subtracts the actual count.
+A positive gap means more events, including events such as walks allowed.
+Green favors the replay and red favors the historical performance.
+Missing stats are omitted. A small sample warning appears below 100 AB
+or 30 IP. Projected workload requires a verified schedule. Pitching
+workload uses outs and is displayed in baseball innings notation.
+Reopen the window after saving a game to refresh the comparison.
+
+2.9.0 | Replay progress comparisons | December 26, 2026
+
+On Batting or Pitching, choose View Options > Compare replay progress.
+The window compares saved APC stats with Retrosheet totals. Reopen it
+after saving a game to refresh. Differences are APC minus historical.
+IP uses baseball notation (.1 is one out). Blank stats are unavailable.
+
+Team games uses the same number of completed team games, including days
+the player sat out. This requires a matching club, year, schedule length
+and ordered game records. Opponent order in APC may differ.
+Player appearances uses the first N historical appearances, where N is
+the player's saved game count. Either tab may be unavailable. Split-team
+seasons and uncertain game counts or ordering are excluded. The regular
+dashboard and full-season projections are unchanged.
+
