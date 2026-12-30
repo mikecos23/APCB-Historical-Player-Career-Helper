@@ -1,63 +1,76 @@
 ﻿$ErrorActionPreference='Stop'
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    throw 'Windows restricts scripts on this PC. Leave protection on. See Security and Privacy.txt.'
+}
+if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion -lt [version]'5.1') {
+    throw 'Use Check Installation.cmd in Windows File Explorer. This helper needs Windows PowerShell 5.1.'
+}
+Write-Output 'Windows PowerShell and language mode checks passed.'
 $files=@{
-    'player-games.zip'='c8b70fff5ae7b480e8c01225d52786c8a5b66e4ac3f8f7aacd990bba803804d0'
-    'Games.ps1'='399ce0ded31f069fdf9ec5eff1e49884db07f3d7ccf509045e944ad94eac5bdf'
-    'game-logs.zip'='e4577889d4e5ca9ff6fa1ce4ad5a2a333a71fff4e675ae526b5a8772529ea69a'
-    'Release Notes.txt'='d72db40520e38f742dffba9742e5ebb597f2f30a7e7a88cfbc60a13dc9b8adbe'
-    'Check Installation.vbs'='0a2f372a9633710b0c0ab79569ed63e8f96460f1e17a3ef9f9680287fdf4adbe'
-    'Read Me.txt'='f9bb1e4298adf5f1b4a2052d4da725140c5e8579bbf6af553e1197d3df75ce6f'
-    'season-stories.zip'='823fe593d3820d97c0a5acf0c39054970cc5adab232fa3d10c519ad9a1c33fe7'
-    'Check Installation.cmd'='c9e04b50dfbdf6cd49179b5509bc880030a4cd35ae9d0c1cef52f4d526528b07'
-    'Test-Stability.ps1'='d17bb9860f8ba023d90cc3594068189e8f9d66e8f8751504ca89011a6e7ba7e2'
-    'team-themes.json'='3548321809c693646919f8450204474f9511d4316089e0ddd6bd0a9bb7fd1735'
-    'Test-DataFolder.ps1'='b504d802d9b1fac3dbc83ea38dc30bafe64a32a7ed3c6e075653109a75db16fe'
-    'DataFolder.ps1'='dea39d5713df55b962e415a6ea4438f5e891cdb2fedf731e42a1890a250a6765'
-    'Trophies.png'='ef7b3bee825911a853b397cd380489ee7eb600240c734c03c6d3809acf93809d'
-    'league-titles.json'='b2b41fecc0f50d7800345ad50578add1810eb63785b9357de27f9bac9cc5f320'
-    'field-extras.json'='401c40b74de86e8bc4e2115fe21041934733587f9574f2c12fa76572c0205308'
-    'world-series.json'='78bd69b374cb9059ae681a5336ceedd1aa2fec9fc10e8023866de6c6ac5e4afa'
-    'season-highlights.zip'='e818490abc053dcd03506e4214234dadbc69e23f882897d1ba062c85c2b4d489'
-    'uniforms.json'='db3b57b127d232ed0273c0af8b1c07864b459647e69ba7e497e2f70b40a0756b'
-    'profiles.zip'='642558fd30db66c811c123f2cac73690a4bb401e604f48333b1aa53aa17517eb'
-    'league-ranks.zip'='7c9f06627406fcd0e721906f98e7cfd5fad8a90c080ab43ea11c056601da6b36'
-    'Launch.ps1'='177bc8acb24365cf9a4a698f7e00a383222fd9fd1decc78103987268dbc353c4'
-    'teams.json'='11d3a3cf91ba8093dc23a73a57ae0ce22c36d6a7c51a2e0e921fc3f7091ea3a5'
-    'Retrosheet-credit.txt'='276545b5039439c06b82ee92064884900b779a9bd04e8be3d4001e49660c91fe'
-    'history.zip'='f4372cae7c10b00a6d5c1e40237b094dcb0c849ccc815afd085f42460d45f686'
-    'Start.cmd'='f674073aeeaf5296bbdb126ba9a3af478520549c48aaa064bc637f829b974e7b'
-    'CardHeading.ps1'='1b1d72f8e42dc36dbb2aa48ec1bcd130517fd2dc71f2b6aba74bccea089f7954'
-    'Card.ps1'='4317204721b436ab58fe5ac9ba931e367cc89e93a6ecd3387849ad0dd6d84e02'
-    'percentiles.zip'='736dbde8c8b2ae5404a039255ad5485198479ab208ecdc6a998e69b663d97b7e'
-    'weighted-rates.json'='55b629d00fef3a09b33ac78106f40f9e887c1577e21b55fd10e06899af2fbd95'
-    'league-rates.json'='065d7b5b624a5a37251ff9f67a45a54c4d629a00de3db6badcf389248cc7d639'
-    'team-context.json'='278ea7ec5868153850ead590d57fa4fc4e998cf45905f671aaebc727f28c7427'
-    'player-links.json'='ebefd18ae8fd774da65c18b7a1075d2cd005456ffcffa03e430be452bb8a8e7d'
-    'Data-sources-254.txt'='6f1b262838d7bd1bc03e0dc7fcd5a50334320ff780bc1679f926c3a09c07e36c'
-    'milestones.zip'='91a102c7c52d6fa149ade766d5cca4d13c31ff2233eb5eb2f3453fca0d6fd62b'
-    'honors.zip'='5d8610af5cedad2d0e3a6bf0e16443e1a4d1ae177e0e950f16dc5c3eed5a1479'
-    'AwardIcons.png'='02f5dd5688aee46b78fd1753cc30c1b1b2e7138c892cc516f7edaa9d99dc9a77'
-    'WindowOnly.ps1'='6bf43f4e0026b8633b3e815e3bb1875cb29bccf5fdcbee5ddc6ad2786f320fbd'
-    'Start Career Card.vbs'='67ca9d1648e781cd1e565a6133d431ea7d799b5349c44d00289ede11c6828b0e'
-    'Uniform-sources.txt'='2150dcf68c9c21b0fe3899fb93207296c7b3d45b21e276d27dcdf116ef3b860a'
-    'transactions.zip'='1da3e59e8cac5c2f73305c9cd10eb3b9c599a0065c4c7f9be2b6840c92acd2f8'
-    'bio-extras.json'='286673783950713ac22db089eb5271a3823b2c3981d5eb441fdefa457573dd7e'
-    'Coverage.csv'='bb9f105d56bef9f1e2e973141439159779adcea28dbc48faabbaa148cb6d3c1f'
-    'bio-notes.zip'='9d5ba0365de752d3e462104dacf4f3e85278c0ce40faae80978d77b6036f6ea9'
-    'rank-summaries.zip'='a4dc3e46f7bdc07840438490ca610d2d6d6ae88d408b868fd6b8e241e525cca7'
-    'career-teams.zip'='d752de13b3fa852be8955d59064681553551a2993d38511ed743901d53ef7ef2'
-    'award-voting.zip'='f7c04cce1089514a07e3280c47a6965656c262c1f6782ce56744231d5cf5521d'
-    'championship-clubs.json'='ad776ae6fc0517c532732b7035f3854a95a451c8e9d0636e35013ae507b08dc1'
-    'historical-aliases.json'='1d898ac39e6813ef32f76c673519db1d3a94f127c0289ba96f5b9a43e3ab094b'
-    'postseason.zip'='479291d30b388c05ffde5156146e2cd1b8bb1a040e6ff7034e336d05f09ccb93'
-    'two-way-seasons.json'='db7b99cee7917edf82c9d51918737136ff393545a0b29e4ce534575eaf3feb9c'
-    'WAR-audit.txt'='6b99ce9b3fc980cccbdaff4ecc2c7b06e2ebbd8eb01209dec9786e885713b94f'
-    'WAR-review.csv'='801b42b951b040ee9f85ed074ab483d4efe0759b977ef04745e3af91f717822e'
-    'nicknames.json'='4d16fc33cddba05a50d4fe654b830323a94b220b4cfb99525b1d3480b6bec615'
-    'Nickname-sources.txt'='bc4281d0fd50fcb1240256968fe03b646db15306475dbe23a39a2202d7b848d2'
-    'Championship-evidence.csv'='d2b5582fed2d57b5785b9515622d6f435ec7544698af30f0e6f8ed701eab96d1'
-    'WAR-coverage.csv'='2f8e2d788b2e57402287f3848778f2e835c961e7bbb4907849aec6d3377670a5'
-    'war-hints.json'='10f4464b43fd0cc70a2a0b66ce4e4f7ce199e789bd2d433d99bce337f65a765c'
+    '../APCB Career Helper.exe'='86d9bb54018bef72c88216504117cc600d4eed45e88006c0d01cb4a9f226da45'
     'Association-review.csv'='7a5da14648577bd68e163750b16c117689b858908a6e9d813689177e74633e1f'
+    'Card.ps1'='d03774db0d8147dbf2ba4d40bd50c78716bb0fb69232f9935cd5a9409216d177'
+    'CardHeading.ps1'='5aa3ec2def476940b017f1ee253efbde30d483c1e203941dca85a4af4d81b1c9'
+    'CareerUI.dll'='81128b7cca37a6a47c350e4df182aa66fc9ec765de398f758c8d144afa439ab8'
+    'Championship-evidence.csv'='d2b5582fed2d57b5785b9515622d6f435ec7544698af30f0e6f8ed701eab96d1'
+    'Check Installation.cmd'='22cd2c8228846c0ca77ab710d8b970adfea2f275eac0c63b9bcb6239599180ac'
+    'Check Installation.vbs'='4aabe7d59168d23dccfcc702eaa21caeb2b4e1e8a7b61e66d5d4dc1417e0b9aa'
+    'Coverage.csv'='bb9f105d56bef9f1e2e973141439159779adcea28dbc48faabbaa148cb6d3c1f'
+    'Data-sources-254.txt'='6f1b262838d7bd1bc03e0dc7fcd5a50334320ff780bc1679f926c3a09c07e36c'
+    'DataFolder.ps1'='dea39d5713df55b962e415a6ea4438f5e891cdb2fedf731e42a1890a250a6765'
+    'Games.ps1'='909fe5fa6e07cdfc9946c5810bba1b69afd66140d4bbc2caf177b35b4472770d'
+    'Launch.ps1'='742f19999d155a70ef7fa47d59e15d5f3085750c62444b243a9508253f4690e2'
+    'Launcher.cs'='18877ad7fe794fee926ccf6818cb7ec99f3296cb86b5316a566429e28af811d1'
+    'Nickname-sources.txt'='bc4281d0fd50fcb1240256968fe03b646db15306475dbe23a39a2202d7b848d2'
+    'Read Me.txt'='e6858efd3e1067cf8ca6dcfe54f4b7ae97124ce025cc21956223250704173aed'
+    'Release Notes.txt'='90015ef2a8d4a845b2de2e5ec9966c45c8cd6d2b9ceaf57c709381f9d058b45a'
+    'Retrosheet-credit.txt'='276545b5039439c06b82ee92064884900b779a9bd04e8be3d4001e49660c91fe'
+    'Security and Privacy.txt'='6e6fe27ca96ee9ab4b34ac65e466cd3ca78e7deddb1bef0be0be6d5b884ea2d4'
+    'Start Career Card.vbs'='67ca9d1648e781cd1e565a6133d431ea7d799b5349c44d00289ede11c6828b0e'
+    'Start.cmd'='f674073aeeaf5296bbdb126ba9a3af478520549c48aaa064bc637f829b974e7b'
+    'Test-DataFolder.ps1'='b504d802d9b1fac3dbc83ea38dc30bafe64a32a7ed3c6e075653109a75db16fe'
+    'Test-Stability.ps1'='d17bb9860f8ba023d90cc3594068189e8f9d66e8f8751504ca89011a6e7ba7e2'
+    'Uniform-sources.txt'='2150dcf68c9c21b0fe3899fb93207296c7b3d45b21e276d27dcdf116ef3b860a'
+    'WAR-audit.txt'='6b99ce9b3fc980cccbdaff4ecc2c7b06e2ebbd8eb01209dec9786e885713b94f'
+    'WAR-coverage.csv'='2f8e2d788b2e57402287f3848778f2e835c961e7bbb4907849aec6d3377670a5'
+    'WAR-review.csv'='801b42b951b040ee9f85ed074ab483d4efe0759b977ef04745e3af91f717822e'
+    'WindowOnly.ps1'='6bf43f4e0026b8633b3e815e3bb1875cb29bccf5fdcbee5ddc6ad2786f320fbd'
+    '../Data/AwardIcons.png'='02f5dd5688aee46b78fd1753cc30c1b1b2e7138c892cc516f7edaa9d99dc9a77'
+    '../Data/Trophies.png'='ef7b3bee825911a853b397cd380489ee7eb600240c734c03c6d3809acf93809d'
+    '../Data/award-voting.zip'='f7c04cce1089514a07e3280c47a6965656c262c1f6782ce56744231d5cf5521d'
+    '../Data/bio-extras.json'='286673783950713ac22db089eb5271a3823b2c3981d5eb441fdefa457573dd7e'
+    '../Data/bio-notes.zip'='9d5ba0365de752d3e462104dacf4f3e85278c0ce40faae80978d77b6036f6ea9'
+    '../Data/career-teams.zip'='d752de13b3fa852be8955d59064681553551a2993d38511ed743901d53ef7ef2'
+    '../Data/championship-clubs.json'='ad776ae6fc0517c532732b7035f3854a95a451c8e9d0636e35013ae507b08dc1'
+    '../Data/field-extras.json'='401c40b74de86e8bc4e2115fe21041934733587f9574f2c12fa76572c0205308'
+    '../Data/game-logs.zip'='e4577889d4e5ca9ff6fa1ce4ad5a2a333a71fff4e675ae526b5a8772529ea69a'
+    '../Data/historical-aliases.json'='1d898ac39e6813ef32f76c673519db1d3a94f127c0289ba96f5b9a43e3ab094b'
+    '../Data/history.zip'='f4372cae7c10b00a6d5c1e40237b094dcb0c849ccc815afd085f42460d45f686'
+    '../Data/honors.zip'='5d8610af5cedad2d0e3a6bf0e16443e1a4d1ae177e0e950f16dc5c3eed5a1479'
+    '../Data/league-ranks.zip'='7c9f06627406fcd0e721906f98e7cfd5fad8a90c080ab43ea11c056601da6b36'
+    '../Data/league-rates.json'='065d7b5b624a5a37251ff9f67a45a54c4d629a00de3db6badcf389248cc7d639'
+    '../Data/league-titles.json'='b2b41fecc0f50d7800345ad50578add1810eb63785b9357de27f9bac9cc5f320'
+    '../Data/milestones.zip'='91a102c7c52d6fa149ade766d5cca4d13c31ff2233eb5eb2f3453fca0d6fd62b'
+    '../Data/nicknames.json'='4d16fc33cddba05a50d4fe654b830323a94b220b4cfb99525b1d3480b6bec615'
+    '../Data/percentiles.zip'='736dbde8c8b2ae5404a039255ad5485198479ab208ecdc6a998e69b663d97b7e'
+    '../Data/player-games.zip'='c8b70fff5ae7b480e8c01225d52786c8a5b66e4ac3f8f7aacd990bba803804d0'
+    '../Data/player-links.json'='ebefd18ae8fd774da65c18b7a1075d2cd005456ffcffa03e430be452bb8a8e7d'
+    '../Data/postseason.zip'='479291d30b388c05ffde5156146e2cd1b8bb1a040e6ff7034e336d05f09ccb93'
+    '../Data/profiles.zip'='642558fd30db66c811c123f2cac73690a4bb401e604f48333b1aa53aa17517eb'
+    '../Data/rank-summaries.zip'='a4dc3e46f7bdc07840438490ca610d2d6d6ae88d408b868fd6b8e241e525cca7'
+    '../Data/season-highlights.zip'='e818490abc053dcd03506e4214234dadbc69e23f882897d1ba062c85c2b4d489'
+    '../Data/season-stories.zip'='823fe593d3820d97c0a5acf0c39054970cc5adab232fa3d10c519ad9a1c33fe7'
+    '../Data/startup.zip'='6a7aeef43ab88796c016fe537897cda9770b87ab95d2650be34b79bef3b89f1f'
+    '../Data/team-context.json'='278ea7ec5868153850ead590d57fa4fc4e998cf45905f671aaebc727f28c7427'
+    '../Data/team-themes.json'='3548321809c693646919f8450204474f9511d4316089e0ddd6bd0a9bb7fd1735'
+    '../Data/teams.json'='11d3a3cf91ba8093dc23a73a57ae0ce22c36d6a7c51a2e0e921fc3f7091ea3a5'
+    '../Data/transactions.zip'='1da3e59e8cac5c2f73305c9cd10eb3b9c599a0065c4c7f9be2b6840c92acd2f8'
+    '../Data/two-way-seasons.json'='db7b99cee7917edf82c9d51918737136ff393545a0b29e4ce534575eaf3feb9c'
+    '../Data/uniforms.json'='db3b57b127d232ed0273c0af8b1c07864b459647e69ba7e497e2f70b40a0756b'
+    '../Data/war-hints.json'='10f4464b43fd0cc70a2a0b66ce4e4f7ce199e789bd2d433d99bce337f65a765c'
+    '../Data/weighted-rates.json'='55b629d00fef3a09b33ac78106f40f9e887c1577e21b55fd10e06899af2fbd95'
+    '../Data/world-series.json'='78bd69b374cb9059ae681a5336ceedd1aa2fec9fc10e8023866de6c6ac5e4afa'
+    '../Getting Started.txt'='558cc6c6273b7d7b1a5ea13c68e21a50797ed3790b009baf14ef1e070fcf8f7c'
 }
 $failed=0
 foreach ($n in ($files.Keys | Sort-Object)) {
@@ -73,8 +86,8 @@ foreach ($n in ($files.Keys | Sort-Object)) {
         $failed++
     }
 }
-if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.10.9 into a separate folder." }
-Write-Output "APCB Historical Player Career Helper 2.10.9 - all $($files.Count) checked files match."
+if ($failed) { throw "$failed files failed. Extract a fresh copy of 2.10.12.6 into a separate folder." }
+Write-Output "APCB Historical Player Career Helper 2.10.12.6 - all $($files.Count) checked files match."
 
 
 # Parse the packaged PowerShell files without starting the helper.
@@ -85,13 +98,29 @@ foreach ($psFile in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -Fi
     if ($errors.Count) { throw "$($psFile.Name) failed parsing at line $($errors[0].Extent.StartLineNumber), column $($errors[0].Extent.StartColumnNumber). $($errors[0].Message)" }
     if ($psFile.Name -eq 'Card.ps1') { $cardTree=$tree }
 }
-Add-Type -AssemblyName System.IO.Compression.FileSystem,System.Web.Extensions
+try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem,System.Web.Extensions,System.Windows.Forms,System.Drawing,UIAutomationClient
+    if (!('APCBDesktopCheck21010' -as [type])) {
+        Add-Type -TypeDefinition 'public static class APCBDesktopCheck21010 { public const int Version = 1; }'
+    }
+    Write-Output 'Desktop libraries and local C# compilation passed.'
+} catch {
+    throw ('Windows could not load the desktop components or compile the helper. See Security and Privacy.txt. ' + $_.Exception.Message)
+}
+$ocrReady21010=$false
+try {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $ocrReady21010=$null -ne [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]::TryCreateFromUserProfileLanguages()
+} catch { $ocrReady21010=$false }
+if ($ocrReady21010) { Write-Output 'Windows text recognition available.' }
+else { Write-Warning 'Windows text recognition unavailable. Player detection or live stats may be limited. See Security and Privacy.txt.' }
+
 foreach ($fn in 'Format-Date210','Join-Names210','Format-Move210') {
     $node=$cardTree.Find({ param($item) $item -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -eq $fn },$false)
     if (!$node) { throw "Missing $fn" }
     . ([scriptblock]::Create($node.Extent.Text))
 }
-$archive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'transactions.zip'))
+$archive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/transactions.zip'))
 try {
     $serializer=[Web.Script.Serialization.JavaScriptSerializer]::new()
     foreach ($pid211 in 'nettlgr01','aceveju01') {
@@ -122,7 +151,7 @@ Write-Output 'PowerShell syntax and transaction examples passed.'
 
 $readerNode=$cardTree.Find({param($item) $item -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -eq 'Get-SeasonStory220'},$false)
 . ([scriptblock]::Create($readerNode.Extent.Text))
-$storyTest=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'season-stories.zip'))
+$storyTest=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/season-stories.zip'))
 try {
     $testParser=[Web.Script.Serialization.JavaScriptSerializer]::new()
     $testLines=@(Get-SeasonStory220 $storyTest $testParser 'mattido01' 1986)
@@ -190,7 +219,7 @@ Write-Output '12 replay insight checks passed.'
 $node241=$cardTree.Find({param($item) $item -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -eq 'Get-ReplayMark241'},$false)
 if (!$node241) { throw 'Missing replay milestone function' }
 . ([scriptblock]::Create($node241.Extent.Text))
-$db241=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
+$db241=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/history.zip'))
 function Read-Test241($entry241) {
     $reader241=[IO.StreamReader]::new($db241.GetEntry($entry241).Open())
     try { return $reader241.ReadToEnd() } finally { $reader241.Dispose() }
@@ -345,7 +374,7 @@ foreach ($fn252 in 'Get-FieldMetrics252','Get-FieldLayout252') {
     if (!$node252) { throw "Missing $fn252" }
     . ([scriptblock]::Create($node252.Extent.Text))
 }
-$db241=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
+$db241=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/history.zip'))
 try {
     $cols252=(Read-Test241 'field-columns') -split '[|]'
     $mat252=$testParser.DeserializeObject((Read-Test241 'field/mattido01'))
@@ -366,7 +395,7 @@ function Measure-Field252($lines252,$season252,$team252,$position252) {
         $data252=@{}
         for ($j252=0;$j252 -lt $r252.Count;$j252++) { $data252[$cols252[$j252]]=$r252[$j252] }
         if ($position252 -eq 'C') {
-            $extras252=$testParser.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'field-extras.json')))
+            $extras252=$testParser.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/field-extras.json')))
             foreach ($rec252 in $extras252['catchers']['cartega01']) {
                 if ($rec252[0] -eq 1986 -and $rec252[1] -eq 'NYN') { $data252.PB=$rec252[2] }
             }
@@ -469,8 +498,8 @@ foreach ($fn254 in 'Get-TeamNote254','Get-PlayerNote254','Get-OpponentNote254','
 }
 $parser254=[Web.Script.Serialization.JavaScriptSerializer]::new()
 $parser254.MaxJsonLength=100000000
-$clubs254=$parser254.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'team-context.json')))
-$players254=$parser254.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'player-links.json')))
+$clubs254=$parser254.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/team-context.json')))
+$players254=$parser254.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/player-links.json')))
 $checks254=0
 function Assert-Context254($ok254,$label254) {
     if (!$ok254) { throw "Historical context failed - $label254" }
@@ -508,7 +537,7 @@ Write-Output "$checks254 historical context and identifier checks passed."
 
 $fn260=$cardTree.Find({param($item) $item -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -eq 'Add-League260'},$false)
 . ([scriptblock]::Create($fn260.Extent.Text))
-$rates260=$parser254.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'league-rates.json')))
+$rates260=$parser254.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/league-rates.json')))
 $count260=0
 function Confirm-Rate260($ok260,$label260) {
     if (!$ok260) { throw "League comparison failed - $label260" }
@@ -606,7 +635,7 @@ Write-Output '8 adjusted column checks passed.'
 
 $node263=$cardTree.Find({param($item) $item -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $item.Name -eq 'Get-Weighted263'},$false)
 . ([scriptblock]::Create($node263.Extent.Text))
-$all263=$parser254.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'weighted-rates.json')))
+$all263=$parser254.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/weighted-rates.json')))
 $al263=$all263['1986|AL']
 $sample263=@('1986',25,'NYA','AL',162,677,117,238,53,2,31,113,0,0,53,35,'.352','.394','.573','.967',388,17,1,1,10,11)
 $actual263=Get-Weighted263 $sample263 $al263 99
@@ -637,7 +666,7 @@ function Check-Peer264($ok264,$what264) {
     if (!$ok264) { throw "Percentile check failed - $what264" }
     $script:count264++
 }
-$book264=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'percentiles.zip'))
+$book264=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/percentiles.zip'))
 try {
     $bat264=Read-Peer264 $book264 batting $parser254
     $pitch264=Read-Peer264 $book264 pitching $parser254
@@ -675,9 +704,9 @@ $node270=$cardTree.Find({param($item) $item -is [System.Management.Automation.La
 if (!$node270) { throw 'Missing static reader' }
 . ([scriptblock]::Create($node270.Extent.Text))
 $script:static270=@{Player=$null;Records=@{}}
-$profiles270=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'profiles.zip'))
-$history270=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
-$peer270=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'percentiles.zip'))
+$profiles270=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/profiles.zip'))
+$history270=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/history.zip'))
+$peer270=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/percentiles.zip'))
 try {
     if ($profiles270.Entries.Count -ne 24270) { throw 'Profile count' }
     $a270=Read-Static270 mattido01 profile $profiles270 mattido01 $parser254
@@ -727,7 +756,7 @@ function Confirm-Rate272($ok272,$label272) {
     if (!$ok272) { throw "Historical rate check failed - $label272" }
     $script:count272++
 }
-$book272=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
+$book272=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/history.zip'))
 try {
     $ted272=Read-Static270 willite01 audit $book272 willite01 $parser254
     $known272=Get-KnownSF272 $ted272 9999
@@ -828,7 +857,7 @@ function Get-Rows276($key276,$yr276) {
         }
     } finally { $stream276.Dispose() }
 }
-$history276=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
+$history276=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/history.zip'))
 try {
     $reader276=[IO.StreamReader]::new($history276.GetEntry('index').Open())
     try { $index276=$parser254.DeserializeObject($reader276.ReadToEnd()) } finally { $reader276.Dispose() }
@@ -871,7 +900,7 @@ try {
 Write-Output "$count276 integrated regression checks passed."
 
 . (Join-Path $PSScriptRoot 'Games.ps1')
-$path280=Join-Path $PSScriptRoot 'game-logs.zip'
+$path280=Join-Path $PSScriptRoot '../Data/game-logs.zip'
 $m280=@(Get-Games280 $path280 1986 'mattd001')
 $c280=@(Get-Games280 $path280 1986 'clemr001')
 if ($m280.Count -ne 162) { throw 'Mattingly starts' }
@@ -889,7 +918,7 @@ if ((Get-TextPixels271 3840 2080 192 ViewOptions) -ne 27) { throw 'View Options 
 if ((Get-TextPixels271 1024 700 192 ViewOptions) -ne 16) { throw 'View Options on compact screens' }
 Write-Output '3 View Options scaling checks passed.'
 
-$path282=Join-Path $PSScriptRoot 'player-games.zip'
+$path282=Join-Path $PSScriptRoot '../Data/player-games.zip'
 $w282=@(Read-Batting282 $path282 1991 'cromw101')
 $m282=@(Read-Batting282 $path282 1986 'mattd001')
 $k282=@(Read-Batting282 $path282 1977 'kingd001')

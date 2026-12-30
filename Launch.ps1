@@ -1,6 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 try {
     $required275=@(
+        'CareerUI.dll',
         'AwardIcons.png',
         'Card.ps1',
         'Games.ps1',
@@ -17,6 +18,7 @@ try {
         'field-extras.json',
         'historical-aliases.json',
         'history.zip',
+        'startup.zip',
         'honors.zip',
         'league-ranks.zip',
         'league-rates.json',
@@ -38,11 +40,12 @@ try {
         'world-series.json'
     )
     $bad275=@(foreach ($file275 in $required275) {
-        $path275=Join-Path $PSScriptRoot $file275
+        $folder275=if ($file275 -match '[.](zip|json|png)$') { Join-Path $PSScriptRoot '../Data' } else { $PSScriptRoot }
+        $path275=Join-Path $folder275 $file275
         if (![IO.File]::Exists($path275) -or [IO.FileInfo]::new($path275).Length -eq 0) { $file275 }
     })
     if ($bad275.Count) {
-        throw ("Missing or empty files in 2.10.9 - " + ($bad275 -join ', ') + ". Extract the full ZIP into a new folder and run Check Installation.cmd.")
+        throw ("Missing or empty files in 2.10.12.6 - " + ($bad275 -join ', ') + ". Extract the full ZIP into a new folder and run Check Installation.cmd.")
     }
     & (Join-Path $PSScriptRoot 'Card.ps1')
 } catch {

@@ -1,0 +1,86 @@
+APCB Career Helper 2.10.12.6
+SECURITY AND PRIVACY
+
+Before you start
+
+Use a trusted copy. For public builds, get the full ZIP from
+https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases
+Extract to a new folder you control. Avoid shared folders that other
+people can change. Use your regular Windows account. If Windows blocks
+a file, stop and check the source. Do not disable antivirus, add exclusions
+or change your computer's script policy to run this helper.
+
+What does the helper see?
+
+It looks for the Baseball2026 or Baseball2027 program and reads the
+player card. To recognize names and live statistics, it can capture
+parts of the card window or corresponding screen area. Other content
+covering the card may appear in that area. Windows text recognition
+and digit matching run locally. The helper keeps these images in
+memory. The reviewed code does not save or upload the screen images.
+
+It looks for the baseball folder on local and removable drives and
+reads APC setup, roster, schedule, statistics, photos and artwork.
+The reviewed game readers open APC data for reading. No writes to
+your replay files were found. Keep the helper separate from the game.
+
+Does it go online?
+
+Career information and replay calculations work offline. No automatic
+uploads, telemetry or update downloads were found. Choosing a Baseball-
+Reference or Retrosheet link opens your browser and requests that page.
+The report copy button puts text on the Windows clipboard.
+
+What stays on this computer?
+
+In the File Explorer address bar, enter
+%LOCALAPPDATA%\APC Career Card
+This folder holds preferences, the selected baseball path, saved replay
+trend samples and startup logs. Logs can contain your Windows username,
+folder names and errors. Review them before sharing. Never send your
+whole game folder to report a problem. The version and first error
+message are usually enough. Versions share preferences and trend data.
+
+Editing nicknames writes nickname-overrides.csv in Application.
+The editor can also create a temporary file and a .bak backup there.
+Installation tests create temporary sample seasons and trend files,
+then attempt to remove them. They do not need your real season.
+
+What if it will not open?
+
+Use Windows File Explorer. The EXE does not require VBScript. Open
+Application for Check Installation.cmd and Start.cmd. Keep the console open while
+playing. A Mac shared folder may cause a UNC warning. If the check
+continues, look for the final result. If access fails, try extracting
+the ZIP into a new local Windows folder you control.
+
+A text recognition warning means the helper may miss a player or
+live stats. Check Windows language options for text recognition.
+An installation check cannot test the live player card without APC.
+If a security policy blocks scripts, ask the computer owner for help.
+
+Technical notes
+
+The launchers use Windows PowerShell 5.1 with -NoProfile and
+-ExecutionPolicy Bypass for their PowerShell sessions. This suppresses
+execution-policy prompts for these sessions. It does not change your
+saved policy or override Group Policy. Both CMD and VBS routes use it.
+The EXE also uses the session setting. The EXE and VBS hide the console.
+No launcher requests elevation. The unsigned EXE targets .NET Framework
+4.8. It checks the five startup scripts and the display library on every launch. The first check
+also hashes 35 data files. The helper saves fingerprints of file paths,
+expected checksums, sizes and modification times in verified-2.10.12.6.txt
+under the preferences folder. If unavailable, the check repeats.
+A same-size change that preserves the timestamp may go unnoticed.
+Use Check Installation.cmd to recheck all package hashes directly.
+These checks cannot authenticate the publisher.
+Windows Forms, UI Automation, .NET Framework and local C# compilation
+are required. Restricted language mode may prevent the helper running.
+PowerShell 7 is not a substitute for this Windows desktop setup.
+
+The scripts are unsigned. Check Installation runs code from the ZIP.
+It can detect damaged or mixed files, but cannot authenticate itself
+or prove the package safe. It excludes the editable nickname file.
+Before running public builds, compare the ZIP SHA-256 with the digest
+on the official release page when in doubt. The review covered the
+packaged scripts and embedded C# and is not an antivirus certification.

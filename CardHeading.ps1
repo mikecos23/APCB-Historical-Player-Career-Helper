@@ -170,10 +170,10 @@ public static class CardCapture {
                     g.CopyFromScreen(area.Location,Point.Empty,area.Size);
                 }
                 if(count==-3) {
-                    var shades=new System.Collections.Generic.HashSet<int>();
+                    var shades=new System.Collections.Generic.Dictionary<int,bool>();
                     for(int y=2;y<bitmap.Height-2;y+=4) for(int x=2;x<bitmap.Width-2;x+=4) {
                         var pixel=bitmap.GetPixel(x,y);
-                        shades.Add((pixel.R/32)*64+(pixel.G/32)*8+pixel.B/32);
+                        shades[(pixel.R/32)*64+(pixel.G/32)*8+pixel.B/32]=true;
                     }
                     if(shades.Count<10) return null;
                     bitmap.Save(stream,ImageFormat.Png);

@@ -1,7 +1,7 @@
 ﻿function Get-Games280($path280,$season280,$retro280) {
     if (!$retro280) { return }
     $key280='@'+$retro280+':'
-    $book280=[IO.Compression.ZipFile]::OpenRead($path280)
+    $book280=(Open-BufferedArchive $path280)
     try {
         $part280=$book280.GetEntry([string]$season280)
         if (!$part280) { return }
@@ -29,7 +29,7 @@
 function Show-Games280 {
     $ctx280=$script:gameContext280
     if (!$ctx280 -or !$script:nickPlayerId) { return }
-    $games280=@(Get-Games280 (Join-Path $PSScriptRoot 'game-logs.zip') $ctx280.Year $ctx280.Retro)
+    $games280=@(Get-Games280 (Join-Path $PSScriptRoot '../Data/game-logs.zip') $ctx280.Year $ctx280.Retro)
     if (!$games280.Count) {
         [void][Windows.Forms.MessageBox]::Show($form,"No matching starts or pitching decisions for $($ctx280.Name) in $($ctx280.Year). Historical coverage varies. Relief appearances without decisions or saves and substitute appearances are omitted.",'Retrosheet game logs')
         return
@@ -108,7 +108,7 @@ function Get-BattingBlock282($path282,$year282,[string]$retro282) {
     if (!$retro282) { return }
     if (!$script:logCache282 -or $script:logCache282.Path -ne $path282) {
         Close-BattingCache282
-        $script:logCache282=@{Path=$path282;Book=[IO.Compression.ZipFile]::OpenRead($path282);Blocks=@{};Order=[Collections.ArrayList]::new()}
+        $script:logCache282=@{Path=$path282;Book=(Open-BufferedArchive $path282);Blocks=@{};Order=[Collections.ArrayList]::new()}
     }
     $cache282=$script:logCache282
     $key282="$year282/$retro282"
@@ -198,7 +198,7 @@ function Fill-Batting282($year282,$link282) {
     $bat283=@()
     $pitch283=@()
     if ($link282 -and $link282[1]) {
-        $path283=Join-Path $PSScriptRoot 'player-games.zip'
+        $path283=Join-Path $PSScriptRoot '../Data/player-games.zip'
         $batBlock287=Get-BattingBlock282 $path283 $year282 $link282[1]
         $bat283=$batBlock287.Rows
         $pitchBlock287=Get-BattingBlock282 $path283 "pitch/$year282" $link282[1]
@@ -276,7 +276,7 @@ function Get-TeamCut290($rows,$year,$club,[int]$played,[int]$length) {
     if (!$club -or $played -lt 1 -or $played -gt $length) { return }
     $key="$year|$club"
     if ($script:schedule290.Key -ne $key) {
-        $archive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'game-logs.zip'))
+        $archive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot '../Data/game-logs.zip'))
         try {
             $entry=$archive.GetEntry([string]$year)
             if (!$entry) { return }
@@ -385,7 +385,7 @@ function Show-Progress290 {
     try {
         if (!$c -or !$c.Retro -or !$c.Saved.G) { throw 'Select a player with saved APC appearances and historical logs. Enable replay stats first.' }
         $part=if ($c.Pitch) { "pitch/$($c.Year)" } else { [string]$c.Year }
-        $block=Get-BattingBlock282 (Join-Path $PSScriptRoot 'player-games.zip') $part $c.Retro
+        $block=Get-BattingBlock282 (Join-Path $PSScriptRoot '../Data/player-games.zip') $part $c.Retro
         if (!$block.Reliable) { throw "Historical game coverage or ordering is uncertain. $($block.Note)" }
         $rows=$block.Rows
         if (@($rows | Where-Object { $_[1] -ne $c.Club }).Count) { throw 'A unique single-team historical season is required for this comparison.' }
@@ -564,7 +564,7 @@ function Show-Targets292 {
     try {
         if (!$ctx) { throw 'Enable replay stats and select a player with saved appearances and a verified season total. For traded players all club rows must match.' }
         $part=if ($ctx.Pitch) { "pitch/$($ctx.Year)" } else { [string]$ctx.Year }
-        $block=Get-BattingBlock282 (Join-Path $PSScriptRoot 'player-games.zip') $part $ctx.Retro
+        $block=Get-BattingBlock282 (Join-Path $PSScriptRoot '../Data/player-games.zip') $part $ctx.Retro
         $items=@(Get-Targets292 $ctx $block)
         if (!$items.Count) { throw 'No saved milestone statistics available.' }
         $dlg=[Windows.Forms.Form]::new()
@@ -711,7 +711,7 @@ function Show-Trends293 {
         $ctx=$script:trend293
         if (!$ctx) { throw 'Select a batting or pitching season first.' }
         $part=if ($ctx.Pitch) { "pitch/$($ctx.Year)" } else { [string]$ctx.Year }
-        $block=Get-BattingBlock282 (Join-Path $PSScriptRoot 'player-games.zip') $part $ctx.Retro
+        $block=Get-BattingBlock282 (Join-Path $PSScriptRoot '../Data/player-games.zip') $part $ctx.Retro
         $logs=if ($block.Reliable) { ,$block.Rows } else { ,@() }
         $fields=if ($ctx.Pitch) { 'IP ERA WHIP H ER BB SO HR' } else { 'AB H HR RBI BB SO BA OBP SLG OPS' }
         $metric=if ($ctx.Pitch) { 'ERA' } else { 'OPS' }
@@ -874,7 +874,7 @@ function Read-Stories294($ctx,$points) {
     $block=$null
     if ($ctx.Retro) {
         $part=if ($ctx.Pitch) { "pitch/$($ctx.Year)" } else { [string]$ctx.Year }
-        $block=Get-BattingBlock282 (Join-Path $PSScriptRoot 'player-games.zip') $part $ctx.Retro
+        $block=Get-BattingBlock282 (Join-Path $PSScriptRoot '../Data/player-games.zip') $part $ctx.Retro
     }
     Get-ReplayStories294 $ctx $block $points
 }
@@ -1099,7 +1099,7 @@ function Measure-League295([byte[]]$players,[byte[]]$teams,[byte[]]$defense,[byt
         "Provisional play counts from cards | Great $great296 | Poor $poor296"
     }
     $lines=@(
-        "APCB 2.10.9  |  Replay data check  |  Batting and pitching: $status"
+        "APCB 2.10.12.6  |  Replay data check  |  Batting and pitching: $status"
         "Saved totals only. Experimental APCB estimates by card, including separate traded stints."
         ""
         "REPLAY WAR FOUNDATION   |   Experimental"
@@ -1977,4 +1977,98 @@ function Get-Support2108($model,$owners,$clubs) {
     }
     if ([math]::Abs($balance) -gt 0.00001) { return }
     return @{Rates=$rates;Owners=$owners}
+}
+
+function Open-BufferedArchive($path) {
+    $stream=[IO.BufferedStream]::new([IO.File]::OpenRead($path),65536)
+    try { return [IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Read) }
+    catch { $stream.Dispose(); throw }
+}
+function Write-LoadTime($stage) {
+    if (!$script:loadClock -or $script:loadMarks.ContainsKey($stage)) { return }
+    $script:loadMarks[$stage]=$true
+    try {
+        $folder121=Join-Path $env:LOCALAPPDATA 'APC Career Card'
+        [void][IO.Directory]::CreateDirectory($folder121)
+        [IO.File]::AppendAllText((Join-Path $folder121 'performance.txt'),"$stage $($script:loadClock.ElapsedMilliseconds) ms`r`n")
+    } catch {}
+}
+function Request-CardModel($dir,$snapshot) {
+    if (!$snapshot -or $snapshot -ne (Get-AuditStamp295 $dir)) { return }
+    if ($script:cached2104.Stamp -eq $snapshot) { return $script:cached2104.Model }
+    if ($script:warJob121 -or $script:failed121 -eq $snapshot) { return }
+    $ps121=[PowerShell]::Create()
+    try {
+        $source121='param($path,$folder,$stamp); $ErrorActionPreference="Stop"; . $path'+"`n"
+        foreach ($fn121 in 'Get-ReplayStats','Get-ComparisonOuts') {
+            $source121+="function $fn121 {`n$((Get-Command $fn121).Definition)`n}`n"
+        }
+        [void]$ps121.AddScript($source121+'Get-Model2104 $folder $stamp').AddArgument((Join-Path $PSScriptRoot 'Games.ps1')).AddArgument($dir).AddArgument($snapshot)
+        $script:warJob121=@{PS=$ps121;Dir=$dir;Stamp=$snapshot;Handle=$ps121.BeginInvoke()}
+        Write-LoadTime 'WAR started'
+    } catch { $ps121.Dispose(); $script:failed121=$snapshot; Write-LoadTime 'WAR start failed' }
+}
+function Receive-CardModel {
+    $job121=$script:warJob121
+    if (!$job121 -or !$job121.Handle.IsCompleted) { return }
+    $script:warJob121=$null
+    try {
+        $data121=$job121.PS.EndInvoke($job121.Handle)
+        if ($job121.Stamp -ne (Get-AuditStamp295 $job121.Dir)) { $script:lastKey=''; return }
+        if ($data121.Count -ne 1 -or $job121.PS.HadErrors) { throw 'Missing model' }
+        $script:cached2104=@{Stamp=$job121.Stamp;Model=$data121[0]}
+        Write-LoadTime 'WAR ready'
+        if (Get-Command Update-VisibleWins122 -ErrorAction SilentlyContinue) {
+            try { Update-VisibleWins122 $job121.Stamp }
+            catch { $script:lastKey=''; Write-LoadTime 'WAR update retry' }
+        }
+    } catch {
+        $script:failed121=$job121.Stamp
+        $script:lastKey=''
+        Write-LoadTime 'WAR failed'
+    } finally { $job121.PS.Dispose() }
+}
+
+function Start-Lookups124($decoder124,$inputs124,$archive125=$null) {
+    $worker124=[PowerShell]::Create()
+    try {
+        [void]$worker124.AddScript({
+            param($decoder,$inputs,$archive)
+            $ErrorActionPreference='Stop'
+            $tables=@{}
+            foreach ($n in $inputs.Keys) { $tables[$n]=$decoder.DeserializeObject($inputs[$n]) }
+            if ($archive) { [void]$archive.Entries.Count }
+            return $tables
+        }.ToString()).AddArgument($decoder124).AddArgument($inputs124).AddArgument($archive125)
+        return @{Worker=$worker124;Handle=$worker124.BeginInvoke()}
+    } catch { $worker124.Dispose(); throw }
+}
+function Finish-Lookups124($task124,$inputs124,$fallback124) {
+    if ($task124) {
+        try {
+            $result124=$task124.Worker.EndInvoke($task124.Handle)
+            if (!$task124.Worker.HadErrors -and $result124.Count -eq 1) {
+                $ok124=$true
+                foreach ($n124 in $inputs124.Keys) {
+                    if ($result124[0][$n124] -isnot [Collections.IDictionary]) { $ok124=$false }
+                }
+                if ($ok124) { return $result124[0] }
+            }
+        } catch { Write-Verbose 'Retrying lookup load' }
+        finally { $task124.Worker.Dispose() }
+    }
+    Write-LoadTime 'Lookup fallback'
+    $tables124=@{}
+    foreach ($n124 in $inputs124.Keys) { $tables124[$n124]=$fallback124.DeserializeObject($inputs124[$n124]) }
+    return $tables124
+}
+function Start-IdleReplay124 {
+    if ($script:idleDone124 -or !$replay.Checked -or !$script:apcRoot -or $script:warJob121 -or $script:cached2104) { return }
+    try {
+        $dir124=Read-ApcSeason $script:apcRoot
+        if (!$dir124 -or ![IO.File]::Exists([IO.Path]::Combine($dir124,'BBPLAYER'))) { return }
+        $script:idleDone124=$true
+        $stamp124=Get-AuditStamp295 $dir124
+        [void](Request-CardModel $dir124 $stamp124)
+    } catch { Write-Verbose 'Replay preparation deferred' }
 }

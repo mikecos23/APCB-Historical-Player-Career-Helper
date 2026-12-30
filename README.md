@@ -2,11 +2,17 @@
 
 **A free, unofficial Windows companion for Action! PC Baseball 2027.** Open a player's **Statistics and Ratings** window in the game to see his historical career alongside your replay. The helper follows your player selection, so you can move from a rookie to a veteran without typing names or searching another database.
 
-[**Version 2.10.9 · Release and files**](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.10.9) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
+[**Version 2.10.12.6 · Release and files**](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.10.12.6) · [Screenshots](#screenshots) · [Installation](#installation) · [Controls](#controls) · [Troubleshooting](#troubleshooting)
 
-> **Which ZIP do I need?** The complete 2.10.9 build is the 192.7 MiB attachment named `APCB-Historical-Player-Career-Helper-2.10.9.zip`. **Code → Download ZIP** and the automatic **Source code** downloads contain scripts and documentation only. They cannot run the helper on their own.
+> **Which ZIP do I need?** The complete 2.10.12.6 build is the 193.9 MiB attachment named `APCB-Historical-Player-Career-Helper-2.10.12.6.zip`. **Code → Download ZIP** and the automatic **Source code** downloads contain source and documentation only. They cannot run the helper on their own.
 
-## New since 2.8.7
+## New in 2.10.12.6
+
+The new baseball-icon launcher checks the installation automatically. The helper prepares roster and historical indexes early and calculates replay WAR in the background to reduce the wait for the first player.
+
+Extract the complete ZIP to a fresh Windows folder. Keep **Application** and **Data** beside **APCB Career Helper.exe**. Double-click the EXE to start. This build is unsigned. If Windows blocks it, keep protections enabled and read **Application → Security and Privacy.txt**.
+
+## Replay features from 2.10.9
 
 - Follow replay pace, workload, milestones and performance trends. Verified traded players get individual team lines and a combined season total.
 - Explore experimental **Replay WAR** for hitters, fielders and pitchers. The helper estimates value from saved league totals and shows how the components contribute. Historical Baseball-Reference values stay separate.
@@ -79,19 +85,19 @@ Clemens has a 2.14 ERA in the replay against 2.48 in 1986. The comparison also s
 
 ## Installation
 
-You need a Windows PC or Windows virtual machine with Action! PC Baseball 2027 installed, Windows PowerShell and Windows Script Host with VBScript available. The helper is a separate application. The game, purchased seasons, player photos and team logos are not included.
+You need a Windows PC or Windows virtual machine with Action! PC Baseball 2027 installed, Windows PowerShell 5.1 and .NET Framework 4.8. The helper is a separate application. The game, purchased seasons, player photos and team logos are not included.
 
-1. Open the [2.10.9 release](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.10.9). Under **Assets**, choose the complete package identified above.
-2. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Use a new writable folder outside the game installation, such as `Documents\APCB Helper\2.10.9`.
+1. Open the [2.10.12.6 release](https://github.com/mikecos23/APCB-Historical-Player-Career-Helper/releases/tag/v2.10.12.6). Under **Assets**, choose the complete package identified above.
+2. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Use a new writable folder outside the game installation, such as `Documents\APCB Helper\2.10.12.6`.
 3. Open the extracted folder. Keep the ZIPs **inside** it, including `history.zip`, `profiles.zip` and `season-stories.zip`, intact. The complete package needs no separate database import.
-4. Start Action! PC Baseball 2027 and open your league. Double-click **Start Career Card.vbs** in the helper folder.
+4. Start Action! PC Baseball 2027 and open your league. Double-click **APCB Career Helper.exe** in the helper folder.
 5. Open a player's **Statistics and Ratings** window in APC. The helper should display that player. A waiting window before you select a player is normal.
 
 The helper reads historical data locally. Optional external links require internet access. Some game integration features look under `C:\dksports-data\baseball`, even when you install the helper elsewhere.
 
 **Custom data folder?** The helper checks standard locations on local drives. If prompted, select the folder containing `BaseballSetup.dat` while your league is open. Use **Settings → Locate APC Data Folder** to change it. The helper remembers your choice in `%LOCALAPPDATA%\APC Career Card\apc-folder.txt`. **Use automatic detection** clears that choice and scans again.
 
-**Upgrading?** Keep the previous folder until you have tested the new build. If you edited nicknames, back up `nickname-overrides.csv` and copy it into the new folder before launching.
+**Upgrading?** Keep the previous folder until you have tested the new build. If you edited nicknames, back up `nickname-overrides.csv` and copy it into the new **Application** folder before launching.
 
 ## Controls
 
@@ -122,16 +128,16 @@ A dash means a value is unavailable. If the helper cannot verify team games play
 | The player does not appear | Open the player's Statistics and Ratings window. For a mismatch, note the exact name, team, season and league type. |
 | Missing photos or logos | Check the game's local artwork assignments and data location. Historical coverage and available artwork vary. |
 
-Double-click **Check Installation.vbs** (or **Check Installation.cmd**) to verify 58 file checksums and run the bundled diagnostics. The tests use temporary files and leave your saves alone. To check the original download, run the following in its download folder.
+Open **Application** and double-click **Check Installation.cmd** to verify 64 file checksums and run the bundled diagnostics. The tests use temporary files and leave your saves alone. To check the original download, run the following in its download folder.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 '.\APCB-Historical-Player-Career-Helper-2.10.9.zip'
+Get-FileHash -Algorithm SHA256 '.\APCB-Historical-Player-Career-Helper-2.10.12.6.zip'
 ```
 
-Expected SHA-256 for the 202,011,169-byte release asset
+Expected SHA-256 for the 203,324,175-byte release asset
 
 ```text
-455ca45988ba4f099b5d506b2d57864401fcfe834f0ad8705b41d3d6db37fe3d
+fddc83ce80162df984527d51bed11b5908f7ae517510f1aac77eec055aecf7bf
 ```
 
 For a bug report, include the helper version, Windows version, player, season, league type and steps to reproduce. Remove personal paths and private information from screenshots or logs. Please leave game files and saves out of public reports.

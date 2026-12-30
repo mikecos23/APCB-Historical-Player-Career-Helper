@@ -1,17 +1,13 @@
-APCB Historical Player Career Helper 2.10.9 | December 29, 2026
+APCB Historical Player Career Helper 2.10.12.6 | December 30, 2026
 
 GET STARTED IN WINDOWS
 
-1. Extract the downloaded ZIP into a new writable folder. Keep the files
-   together. Leave the smaller ZIP files inside that folder unopened.
-2. Double-click Check Installation.vbs. Wait for "All checks passed."
-   If Windows Script Host is unavailable, use Check Installation.cmd.
-   You can check the package before opening Action! PC Baseball.
-3. Double-click Start Career Card.vbs for a window-only launch.
-   Start.cmd is an alternative that uses Windows PowerShell directly.
-4. Open a season in Action! PC Baseball 2026 or 2027 and open one
-   player's Statistics and Ratings card. The helper follows the card.
-   No separate player search or historical data download is needed.
+Follow Getting Started.txt in the main folder. Launch APCB Career Helper.exe.
+If using the older launchers, find them here in Application. Start.cmd
+opens a console and Start Career Card.vbs requires VBScript. Neither old
+launcher checks script hashes before startup. Run Check Installation.cmd
+or Check Installation.vbs for the full test. If Windows blocks the helper,
+leave protection on and read Security and Privacy.txt.
 
 GAME LOG COVERAGE
 
@@ -111,7 +107,7 @@ UPGRADING FROM AN EARLIER BUILD
 
 Close the old helper. Keep its folder until the new build works.
 If you edited nicknames, copy only nickname-overrides.csv from the old
-folder into the fresh installation before launching. Keep a backup if
+folder into the new Application folder before launching. Keep a backup if
 you have already edited the new copy. Do not mix scripts or databases
 from different versions. Update desktop shortcuts to the new folder.
 
@@ -159,7 +155,7 @@ A check fails
   empty folder. A successful installation check does not test live APC.
 
 No window opens
-  Try Start.cmd. Check %LOCALAPPDATA%\APC Career Card\startup.log for
+  Open Application and try Start.cmd. Check %LOCALAPPDATA%\APC Career Card\startup.log for
   the latest error. Review personal folder paths before sharing logs.
 
 No player or ambiguous match
@@ -174,6 +170,63 @@ Close the new build and start the previous copy from its original folder.
 Keep a copy of any updated nickname-overrides.csv before removing a build.
 Credits and source notes remain in the package. See Release Notes.txt
 for changes since 2.4.0 and the project link.
+
+2.10.12.6 | First player and layout
+While APC is open without a player, the helper can prepare the roster
+index in memory. The active season and roster file are checked again
+before use. Team matches are reused within a single refresh only.
+Maximized cards skip redundant width calculations. Window placement,
+installation checks and replay WAR calculations are unchanged.
+The performance log includes roster preparation and first placement.
+
+2.10.12.5 | Faster startup and source changes
+Six historical lookup entries are bundled separately for quick startup.
+The full history directory loads alongside the window. The helper checks
+for a first player more often while waiting. If only the source caption
+changes, the helper updates its labels and tooltips in place.
+
+2.10.12.4 | Startup and replay preparation
+The window and historical lookups initialize together. If a season is
+available and replay is enabled, the helper can prepare WAR while idle.
+The previous window placement checks are retained.
+
+2.10.12.3 | Window placement and first load
+Restored first-player placement and checked the actual window dimensions.
+Historical indexes warm up one at a time while waiting for a player.
+The performance log includes launcher timing and anonymous refresh reasons.
+
+2.10.12.2 | Performance
+The launcher checks the precompiled display library along with the scripts.
+Grid sizing is batched. Saved WAR updates the current card in place.
+performance.txt records elapsed milliseconds during the first three loads.
+Startup optimization and timing analysis are ongoing.
+
+2.10.12.1 | Performance
+Buffered historical archives. Replay WAR fills in after the first card.
+First-load timings in milliseconds since Card.ps1 started are saved in
+%LOCALAPPDATA%\APC Career Card\performance.txt for the latest launch.
+No player names or save paths are logged.
+
+2.10.12 | Automatic installation checks
+The baseball icon checks all five runtime scripts and 34 data files.
+Unchanged data files skip repeat hashing. A small window shows progress.
+A failure identifies the affected file and explains how to recover.
+Check Installation.cmd still runs the full package checks and tests.
+The fallback scripts do not run the EXE checks.
+
+2.10.11 | Simplified startup
+Use APCB Career Helper.exe in the main folder. It starts Windows
+PowerShell without a console and needs no VBScript. It checks the five
+startup scripts against embedded checksums and checks four core archives
+for missing or empty files. Use Application > Check Installation.cmd for
+the full check. The launcher source is in Application > Launcher.cs.
+Existing statistics, player selection and save handling are unchanged.
+
+2.10.10 | Security and compatibility review
+Check Installation now checks Windows PowerShell, language mode,
+desktop libraries, C# compilation and Windows text recognition.
+Read Security and Privacy.txt for what the helper accesses and stores.
+The statistical model, save readers and card layout are unchanged.
 
 2.10.9 | Replay WAR validation
 Replay data check now compares the full WAR pool and its three components.

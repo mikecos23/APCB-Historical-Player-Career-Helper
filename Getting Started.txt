@@ -1,0 +1,28 @@
+APCB CAREER HELPER   |   2.10.12.6   |   WINDOWS
+
+1. In Windows, right-click the downloaded ZIP and choose Extract All.
+   Use a new folder. Leave Application and Data beside the baseball icon.
+
+2. Double-click APCB Career Helper.exe (the baseball icon).
+   The first check can take a little longer. After the check finishes,
+   allow a few seconds for the player window to open.
+   Windows may hide the .exe ending. Keep the helper open.
+
+3. In Action! PC Baseball, open a season and double-click a player to
+   open Statistics and Ratings. The helper follows your selection.
+
+If the card stays blank, leave just one player's window open and press F1
+in the helper to check the selected baseball folder.
+
+NEED HELP?
+
+If a file differs, keep your old folder and extract the complete ZIP
+to a new one. Avoid mixing files from two versions. For a full check,
+open Application and double-click Check Installation.cmd. You can do
+this before opening the game. If a file is missing, extract the whole
+ZIP into a fresh folder. Keep your old copy until this one works.
+
+If Windows blocks the program, leave security on and check the source.
+This build is unsigned. See Application > Security and Privacy.txt.
+For display settings, custom nicknames and upgrades, see Read Me.txt
+in Application. Your saved preferences carry over automatically.

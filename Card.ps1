@@ -1,26 +1,56 @@
 ﻿$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,System.IO.Compression.FileSystem,System.Web.Extensions
+$script:loadClock=[Diagnostics.Stopwatch]::StartNew()
+$script:loadMarks=@{}
+try {
+    $log123=Join-Path $env:LOCALAPPDATA 'APC Career Card'
+    [void][IO.Directory]::CreateDirectory($log123)
+    $intro123=''
+    if ($env:APCBStart123 -match '^\d+$' -and $env:APCBCheck123 -match '^\d+$') {
+        $elapsed123=[long](([DateTime]::UtcNow.Ticks-[long]$env:APCBStart123)/10000)
+        $intro123="Launcher checks $env:APCBCheck123 ms`r`nLauncher to Card.ps1 $elapsed123 ms`r`n"
+    }
+    [IO.File]::WriteAllText((Join-Path $log123 'performance.txt'),$intro123)
+} catch {}
+Add-Type -AssemblyName System.IO.Compression,System.Windows.Forms,System.Drawing,UIAutomationClient,System.IO.Compression.FileSystem,System.Web.Extensions
 . (Join-Path $PSScriptRoot 'DataFolder.ps1')
 . (Join-Path $PSScriptRoot 'Games.ps1')
 $script:apcPref = Join-Path $env:LOCALAPPDATA 'APC Career Card\apc-folder.txt'
 $script:apcRoot = ''
 $script:nextFolderCheck = [DateTime]::MinValue
 $script:folderPrompted = $false
-$history = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'history.zip'))
+$history = Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/history.zip')
 function Read-Entry($name) {
     $reader = [IO.StreamReader]::new($history.GetEntry($name).Open())
     try { $reader.ReadToEnd() } finally { $reader.Dispose() }
 }
+$startup125=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/startup.zip')
+function Read-Startup125($name) {
+    $reader = [IO.StreamReader]::new($startup125.GetEntry($name).Open())
+    try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
 $json = [Web.Script.Serialization.JavaScriptSerializer]::new()
 $json.MaxJsonLength = 100000000
-$script:weights263=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'weighted-rates.json')))
-$script:rates260=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'league-rates.json')))
-$script:teamContext254=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'team-context.json')))
-$script:playerLinks254=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'player-links.json')))
-$script:warHints196=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'war-hints.json')))
+$inputs124=@{
+    links=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/player-links.json'))
+    numbers=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/uniforms.json'))
+    names=(Read-Startup125 'index')
+    bio=(Read-Startup125 'bios')
+}
+$task124=$null
+try {
+    $parser124=[Web.Script.Serialization.JavaScriptSerializer]::new()
+    $parser124.MaxJsonLength=100000000
+    $task124=Start-Lookups124 $parser124 $inputs124 $history
+} catch { Write-Verbose 'Using sequential loading' }
+Write-LoadTime 'Lookup data read'
+$script:weights263=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/weighted-rates.json')))
+$script:rates260=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/league-rates.json')))
+$script:teamContext254=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/team-context.json')))
+
+$script:warHints196=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/war-hints.json')))
 $script:nickDb=@{}
 try {
-    $data14=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'nicknames.json')))
+    $data14=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/nicknames.json')))
     if ($data14 -is [Collections.IDictionary]) { $script:nickDb=$data14 }
 } catch { Write-Warning 'Nickname data unavailable' }
 $script:nickOverrides=@{}
@@ -33,16 +63,16 @@ try {
         }
     }
 } catch { Write-Warning 'Nickname overrides unavailable' }
-$jerseys = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'uniforms.json')))
-$seriesWinners = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'world-series.json')))
-$teamNames = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'teams.json')))
-$index = $json.DeserializeObject((Read-Entry 'index'))
-$script:sharedNames195=$json.DeserializeObject((Read-Entry 'shared-names'))
+
+$seriesWinners = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/world-series.json')))
+$teamNames = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/teams.json')))
+
+$script:sharedNames195=$json.DeserializeObject((Read-Startup125 'shared-names'))
 $script:givenNameGroups=@('bob bobby rob robbie robert','bill billy will willie william','jim jimmy james','tom tommy thomas','joe joey joseph','mike mikey michael','rick ricky dick rich richie richard','dan danny daniel','ed eddie edward','steve steven stephen','tony anthony','chuck charlie charles','frank frankie francis','dave davy david','al alex alexander','ben benny benjamin','sam sammy samuel','ken kenny kenneth','don donnie donald','ron ronnie ronald','ted teddy theodore','andy andrew','jack john johnny')
 $script:themePath19=Join-Path $env:LOCALAPPDATA 'APC Career Card\appearance.txt'
 $script:eras192=@{}
 try {
-    $script:eras192=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'team-themes.json')))
+    $script:eras192=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/team-themes.json')))
 } catch { $script:eras192=@{} }
 $script:era192=$null
 function Find-ClubEra192([string]$code192,[int]$year192,[string]$city192) {
@@ -345,7 +375,7 @@ function Set-Popup271($popup271,$kind281='Menu') {
 
 $form = New-Object Windows.Forms.Form
 $form.AutoScaleMode = 'None'
-$form.Text = 'APCB Historical Player Career Helper 2.10.9'
+$form.Text = 'APCB Historical Player Career Helper 2.10.12.6'
 $screen = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
 $form.StartPosition = 'Manual'
 $form.Width = [int]($screen.Width * 0.88)
@@ -361,6 +391,10 @@ $status.Font = [Drawing.Font]::new('Arial', [single]($fontPixels * 1.55), [Drawi
 $status.Height = $status.Font.Height + 18
 $status.TextAlign = 'MiddleLeft'
 $status.Text = 'Open a player card in APC'
+try {
+    [void][Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'CareerUI.dll')))
+} catch { Write-LoadTime 'Display compilation fallback' }
+Write-LoadTime 'Display types loaded'
 if (!('CareerNavigation' -as [type])) {
 Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
 using System;
@@ -1604,18 +1638,18 @@ $grid.ReadOnly = $true
 $grid.AllowUserToAddRows = $false
 $grid.RowHeadersVisible = $false
 $grid.AutoSizeColumnsMode = 'AllCells'
-$defaults = $json.DeserializeObject((Read-Entry 'pitch-defaults'))
-$battingFirst=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'two-way-seasons.json')))
-$bios = $json.DeserializeObject((Read-Entry 'bios'))
+$defaults = $json.DeserializeObject((Read-Startup125 'pitch-defaults'))
+$battingFirst=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/two-way-seasons.json')))
+
 $bio = New-Object Windows.Forms.Label
 $bio.Dock = 'Top'
 $uiFont = [Drawing.Font]::new('Segoe UI',[single]($fontPixels * 1.10),[Drawing.FontStyle]::Regular,[Drawing.GraphicsUnit]::Pixel)
 $bio.Font = $uiFont
 $bio.Height = $uiFont.Height + 14
 $bio.TextAlign = 'MiddleLeft'
-$txArchive = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'transactions.zip'))
-$honorArchive = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'honors.zip'))
-$profiles = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'profiles.zip'))
+$txArchive = Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/transactions.zip')
+$honorArchive = Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/honors.zip')
+$profiles = Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/profiles.zip')
 $summary = New-Object Windows.Forms.Label
 $summary.Dock = 'Top'
 $summary.Font = $uiFont
@@ -1626,7 +1660,7 @@ $honors.Dock = 'Top'
 $honors.WrapContents = $true
 $honors.BackColor = $script:theme19.Honors
 $awardControls = [ordered]@{}
-$leaders213=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'league-titles.json')))
+$leaders213=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/league-titles.json')))
 $labels213=@{
     'HR'='Home Run Leader'
     'RBI'='RBI Leader'
@@ -1660,7 +1694,7 @@ function New-TitleBadge213([string]$code213) {
     } finally { $fmt213.Dispose(); $font213.Dispose(); $ink213.Dispose(); $gfx213.Dispose() }
     return $bmp213
 }
-$awardStrip = [Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'AwardIcons.png'))
+$awardStrip = [Drawing.Bitmap]::new((Join-Path $PSScriptRoot '../Data/AwardIcons.png'))
 $awardPeriod = New-Object Windows.Forms.Label
 $awardPeriod.AutoSize = $true
 $awardPeriod.Margin = [Windows.Forms.Padding]::new(8,10,10,3)
@@ -1682,7 +1716,7 @@ try {
     $cupGraphics.FillRectangle($cupGold,18,50,28,6)
     $cupGraphics.DrawRectangle($cupEdge,18,50,28,6)
 } finally { $cupEdge.Dispose(); $cupGold.Dispose(); $cupGraphics.Dispose() }
-$championshipClubs=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'championship-clubs.json')))
+$championshipClubs=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/championship-clubs.json')))
 $i=0
 foreach ($spec in @(
     'Hall of Fame (Player)|Hall of Fame',
@@ -1793,7 +1827,7 @@ $labels213['PTC']='Pitching Triple Crown'
 $tiles215=@{ TC=12; PTC=13; BA=0; HR=14; SB=3; RBI=4; H=5; R=6; W=7; ERA=8; SO=9; SV=10; SHO=11 }
 $images215=@{}
 $letters215=@{}
-$atlas215=[Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'Trophies.png'))
+$atlas215=[Drawing.Bitmap]::new((Join-Path $PSScriptRoot '../Data/Trophies.png'))
 try {
     for ($j215=0;$j215 -lt 16;$j215++) {
         $x215=[int][Math]::Floor(($j215 % 4)*$atlas215.Width/4)
@@ -1868,11 +1902,11 @@ $byTeam.AutoSize=$true
 $byTeam.Visible=$false
 $byTeam.Anchor='Right'
 $byTeam.Add_CheckedChanged({ Update-Card })
-$post=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'postseason.zip'))
+$post=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/postseason.zip')
 # Generated from paired teams by year and series, both disciplines.
 $opponents212=$json.DeserializeObject('{"1884|WS|NY4":"PRO","1884|WS|PRO":"NY4","1885|WS|CHN":"SL4","1885|WS|SL4":"CHN","1886|WS|CHN":"SL4","1886|WS|SL4":"CHN","1887|WS|DTN":"SL4","1887|WS|SL4":"DTN","1888|WS|NY1":"SL4","1888|WS|SL4":"NY1","1889|WS|BR3":"NY1","1889|WS|NY1":"BR3","1890|WS|BRO":"LS2","1890|WS|LS2":"BRO","1892|CS|BSN":"CL4","1892|CS|CL4":"BSN","1903|WS|BOS":"PIT","1903|WS|PIT":"BOS","1905|WS|NY1":"PHA","1905|WS|PHA":"NY1","1906|WS|CHA":"CHN","1906|WS|CHN":"CHA","1907|WS|CHN":"DET","1907|WS|DET":"CHN","1908|WS|CHN":"DET","1908|WS|DET":"CHN","1909|WS|DET":"PIT","1909|WS|PIT":"DET","1910|WS|CHN":"PHA","1910|WS|PHA":"CHN","1911|WS|NY1":"PHA","1911|WS|PHA":"NY1","1912|WS|BOS":"NY1","1912|WS|NY1":"BOS","1913|WS|NY1":"PHA","1913|WS|PHA":"NY1","1914|WS|BSN":"PHA","1914|WS|PHA":"BSN","1915|WS|BOS":"PHI","1915|WS|PHI":"BOS","1916|WS|BOS":"BRO","1916|WS|BRO":"BOS","1917|WS|CHA":"NY1","1917|WS|NY1":"CHA","1918|WS|BOS":"CHN","1918|WS|CHN":"BOS","1919|WS|CHA":"CIN","1919|WS|CIN":"CHA","1920|WS|BRO":"CLE","1920|WS|CLE":"BRO","1921|WS|NY1":"NYA","1921|WS|NYA":"NY1","1922|WS|NY1":"NYA","1922|WS|NYA":"NY1","1923|WS|NY1":"NYA","1923|WS|NYA":"NY1","1924|NWS|HIL":"KCM","1924|NWS|KCM":"HIL","1924|WS|NY1":"WS1","1924|WS|WS1":"NY1","1925|NNC|KCM":"SLS","1925|NNC|SLS":"KCM","1925|NWS|HIL":"KCM","1925|NWS|KCM":"HIL","1925|WS|PIT":"WS1","1925|WS|WS1":"PIT","1926|NNC|CAG":"KCM","1926|NNC|KCM":"CAG","1926|NWS|ACB":"CAG","1926|NWS|CAG":"ACB","1926|WS|NYA":"SLN","1926|WS|SLN":"NYA","1927|NNC|BBB":"CAG","1927|NNC|CAG":"BBB","1927|NWS|ACB":"CAG","1927|NWS|CAG":"ACB","1927|WS|NYA":"PIT","1927|WS|PIT":"NYA","1928|NNC|CAG":"SLS","1928|NNC|SLS":"CAG","1928|WS|NYA":"SLN","1928|WS|SLN":"NYA","1929|WS|CHN":"PHA","1929|WS|PHA":"CHN","1930|NNC|DS":"SLS","1930|NNC|SLS":"DS","1930|WS|PHA":"SLN","1930|WS|SLN":"PHA","1931|WS|PHA":"SLN","1931|WS|SLN":"PHA","1932|NSC|CAG":"NEG","1932|NSC|NEG":"CAG","1932|WS|CHN":"NYA","1932|WS|NYA":"CHN","1933|WS|NY1":"WS1","1933|WS|WS1":"NY1","1934|NLC|CAG":"PS","1934|NLC|PS":"CAG","1934|WS|DET":"SLN","1934|WS|SLN":"DET","1935|NLC|NYC":"PC","1935|NLC|PC":"NYC","1935|WS|CHN":"DET","1935|WS|DET":"CHN","1936|WS|NY1":"NYA","1936|WS|NYA":"NY1","1937|ALC|CAG":"KCM","1937|ALC|KCM":"CAG","1937|WS|NY1":"NYA","1937|WS|NYA":"NY1","1938|WS|CHN":"NYA","1938|WS|NYA":"CHN","1939|ALC|KCM":"SL3","1939|ALC|SL3":"KCM","1939|NLC|BEG":"HG","1939|NLC|HG":"BEG","1939|NLP1|BEG":"NE","1939|NLP1|NE":"BEG","1939|NLP2|HG":"PS","1939|NLP2|PS":"HG","1939|WS|CIN":"NYA","1939|WS|NYA":"CIN","1940|WS|CIN":"DET","1940|WS|DET":"CIN","1941|NLC|HG":"NYC","1941|NLC|NYC":"HG","1941|WS|BRO":"NYA","1941|WS|NYA":"BRO","1942|NWS|HG":"KCM","1942|NWS|KCM":"HG","1942|WS|NYA":"SLN","1942|WS|SLN":"NYA","1943|ALC|BBB":"CAG","1943|ALC|CAG":"BBB","1943|NWS|BBB":"HG","1943|NWS|HG":"BBB","1943|WS|NYA":"SLN","1943|WS|SLN":"NYA","1944|NWS|BBB":"HG","1944|NWS|HG":"BBB","1944|WS|SLA":"SLN","1944|WS|SLN":"SLA","1945|NWS|CBE":"HG","1945|NWS|HG":"CBE","1945|WS|CHN":"DET","1945|WS|DET":"CHN","1946|NWS|KCM":"NE","1946|NWS|NE":"KCM","1946|WS|BOS":"SLN","1946|WS|SLN":"BOS","1947|NWS|CBE":"NYC","1947|NWS|NYC":"CBE","1947|WS|BRO":"NYA","1947|WS|NYA":"BRO","1948|ALC|BBB":"KCM","1948|ALC|KCM":"BBB","1948|NLC|BEG":"HG","1948|NLC|HG":"BEG","1948|NWS|BBB":"HG","1948|NWS|HG":"BBB","1948|WS|BSN":"CLE","1948|WS|CLE":"BSN","1949|WS|BRO":"NYA","1949|WS|NYA":"BRO","1950|WS|NYA":"PHI","1950|WS|PHI":"NYA","1951|WS|NY1":"NYA","1951|WS|NYA":"NY1","1952|WS|BRO":"NYA","1952|WS|NYA":"BRO","1953|WS|BRO":"NYA","1953|WS|NYA":"BRO","1954|WS|CLE":"NY1","1954|WS|NY1":"CLE","1955|WS|BRO":"NYA","1955|WS|NYA":"BRO","1956|WS|BRO":"NYA","1956|WS|NYA":"BRO","1957|WS|ML1":"NYA","1957|WS|NYA":"ML1","1958|WS|ML1":"NYA","1958|WS|NYA":"ML1","1959|WS|CHA":"LAN","1959|WS|LAN":"CHA","1960|WS|NYA":"PIT","1960|WS|PIT":"NYA","1961|WS|CIN":"NYA","1961|WS|NYA":"CIN","1962|WS|NYA":"SFN","1962|WS|SFN":"NYA","1963|WS|LAN":"NYA","1963|WS|NYA":"LAN","1964|WS|NYA":"SLN","1964|WS|SLN":"NYA","1965|WS|LAN":"MIN","1965|WS|MIN":"LAN","1966|WS|BAL":"LAN","1966|WS|LAN":"BAL","1967|WS|BOS":"SLN","1967|WS|SLN":"BOS","1968|WS|DET":"SLN","1968|WS|SLN":"DET","1969|ALCS|BAL":"MIN","1969|ALCS|MIN":"BAL","1969|NLCS|ATL":"NYN","1969|NLCS|NYN":"ATL","1969|WS|BAL":"NYN","1969|WS|NYN":"BAL","1970|ALCS|BAL":"MIN","1970|ALCS|MIN":"BAL","1970|NLCS|CIN":"PIT","1970|NLCS|PIT":"CIN","1970|WS|BAL":"CIN","1970|WS|CIN":"BAL","1971|ALCS|BAL":"OAK","1971|ALCS|OAK":"BAL","1971|NLCS|PIT":"SFN","1971|NLCS|SFN":"PIT","1971|WS|BAL":"PIT","1971|WS|PIT":"BAL","1972|ALCS|DET":"OAK","1972|ALCS|OAK":"DET","1972|NLCS|CIN":"PIT","1972|NLCS|PIT":"CIN","1972|WS|CIN":"OAK","1972|WS|OAK":"CIN","1973|ALCS|BAL":"OAK","1973|ALCS|OAK":"BAL","1973|NLCS|CIN":"NYN","1973|NLCS|NYN":"CIN","1973|WS|NYN":"OAK","1973|WS|OAK":"NYN","1974|ALCS|BAL":"OAK","1974|ALCS|OAK":"BAL","1974|NLCS|LAN":"PIT","1974|NLCS|PIT":"LAN","1974|WS|LAN":"OAK","1974|WS|OAK":"LAN","1975|ALCS|BOS":"OAK","1975|ALCS|OAK":"BOS","1975|NLCS|CIN":"PIT","1975|NLCS|PIT":"CIN","1975|WS|BOS":"CIN","1975|WS|CIN":"BOS","1976|ALCS|KCA":"NYA","1976|ALCS|NYA":"KCA","1976|NLCS|CIN":"PHI","1976|NLCS|PHI":"CIN","1976|WS|CIN":"NYA","1976|WS|NYA":"CIN","1977|ALCS|KCA":"NYA","1977|ALCS|NYA":"KCA","1977|NLCS|LAN":"PHI","1977|NLCS|PHI":"LAN","1977|WS|LAN":"NYA","1977|WS|NYA":"LAN","1978|ALCS|KCA":"NYA","1978|ALCS|NYA":"KCA","1978|NLCS|LAN":"PHI","1978|NLCS|PHI":"LAN","1978|WS|LAN":"NYA","1978|WS|NYA":"LAN","1979|ALCS|BAL":"CAL","1979|ALCS|CAL":"BAL","1979|NLCS|CIN":"PIT","1979|NLCS|PIT":"CIN","1979|WS|BAL":"PIT","1979|WS|PIT":"BAL","1980|ALCS|KCA":"NYA","1980|ALCS|NYA":"KCA","1980|NLCS|HOU":"PHI","1980|NLCS|PHI":"HOU","1980|WS|KCA":"PHI","1980|WS|PHI":"KCA","1981|AEDIV|ML4":"NYA","1981|AEDIV|NYA":"ML4","1981|ALCS|NYA":"OAK","1981|ALCS|OAK":"NYA","1981|AWDIV|KCA":"OAK","1981|AWDIV|OAK":"KCA","1981|NEDIV|MON":"PHI","1981|NEDIV|PHI":"MON","1981|NLCS|LAN":"MON","1981|NLCS|MON":"LAN","1981|NWDIV|HOU":"LAN","1981|NWDIV|LAN":"HOU","1981|WS|LAN":"NYA","1981|WS|NYA":"LAN","1982|ALCS|CAL":"ML4","1982|ALCS|ML4":"CAL","1982|NLCS|ATL":"SLN","1982|NLCS|SLN":"ATL","1982|WS|ML4":"SLN","1982|WS|SLN":"ML4","1983|ALCS|BAL":"CHA","1983|ALCS|CHA":"BAL","1983|NLCS|LAN":"PHI","1983|NLCS|PHI":"LAN","1983|WS|BAL":"PHI","1983|WS|PHI":"BAL","1984|ALCS|DET":"KCA","1984|ALCS|KCA":"DET","1984|NLCS|CHN":"SDN","1984|NLCS|SDN":"CHN","1984|WS|DET":"SDN","1984|WS|SDN":"DET","1985|ALCS|KCA":"TOR","1985|ALCS|TOR":"KCA","1985|NLCS|LAN":"SLN","1985|NLCS|SLN":"LAN","1985|WS|KCA":"SLN","1985|WS|SLN":"KCA","1986|ALCS|BOS":"CAL","1986|ALCS|CAL":"BOS","1986|NLCS|HOU":"NYN","1986|NLCS|NYN":"HOU","1986|WS|BOS":"NYN","1986|WS|NYN":"BOS","1987|ALCS|DET":"MIN","1987|ALCS|MIN":"DET","1987|NLCS|SFN":"SLN","1987|NLCS|SLN":"SFN","1987|WS|MIN":"SLN","1987|WS|SLN":"MIN","1988|ALCS|BOS":"OAK","1988|ALCS|OAK":"BOS","1988|NLCS|LAN":"NYN","1988|NLCS|NYN":"LAN","1988|WS|LAN":"OAK","1988|WS|OAK":"LAN","1989|ALCS|OAK":"TOR","1989|ALCS|TOR":"OAK","1989|NLCS|CHN":"SFN","1989|NLCS|SFN":"CHN","1989|WS|OAK":"SFN","1989|WS|SFN":"OAK","1990|ALCS|BOS":"OAK","1990|ALCS|OAK":"BOS","1990|NLCS|CIN":"PIT","1990|NLCS|PIT":"CIN","1990|WS|CIN":"OAK","1990|WS|OAK":"CIN","1991|ALCS|MIN":"TOR","1991|ALCS|TOR":"MIN","1991|NLCS|ATL":"PIT","1991|NLCS|PIT":"ATL","1991|WS|ATL":"MIN","1991|WS|MIN":"ATL","1992|ALCS|OAK":"TOR","1992|ALCS|TOR":"OAK","1992|NLCS|ATL":"PIT","1992|NLCS|PIT":"ATL","1992|WS|ATL":"TOR","1992|WS|TOR":"ATL","1993|ALCS|CHA":"TOR","1993|ALCS|TOR":"CHA","1993|NLCS|ATL":"PHI","1993|NLCS|PHI":"ATL","1993|WS|PHI":"TOR","1993|WS|TOR":"PHI","1995|ALCS|CLE":"SEA","1995|ALCS|SEA":"CLE","1995|ALDS1|BOS":"CLE","1995|ALDS1|CLE":"BOS","1995|ALDS2|NYA":"SEA","1995|ALDS2|SEA":"NYA","1995|NLCS|ATL":"CIN","1995|NLCS|CIN":"ATL","1995|NLDS1|ATL":"COL","1995|NLDS1|COL":"ATL","1995|NLDS2|CIN":"LAN","1995|NLDS2|LAN":"CIN","1995|WS|ATL":"CLE","1995|WS|CLE":"ATL","1996|ALCS|BAL":"NYA","1996|ALCS|NYA":"BAL","1996|ALDS1|BAL":"CLE","1996|ALDS1|CLE":"BAL","1996|ALDS2|NYA":"TEX","1996|ALDS2|TEX":"NYA","1996|NLCS|ATL":"SLN","1996|NLCS|SLN":"ATL","1996|NLDS1|ATL":"LAN","1996|NLDS1|LAN":"ATL","1996|NLDS2|SDN":"SLN","1996|NLDS2|SLN":"SDN","1996|WS|ATL":"NYA","1996|WS|NYA":"ATL","1997|ALCS|BAL":"CLE","1997|ALCS|CLE":"BAL","1997|ALDS1|CLE":"NYA","1997|ALDS1|NYA":"CLE","1997|ALDS2|BAL":"SEA","1997|ALDS2|SEA":"BAL","1997|NLCS|ATL":"FLO","1997|NLCS|FLO":"ATL","1997|NLDS1|FLO":"SFN","1997|NLDS1|SFN":"FLO","1997|NLDS2|ATL":"HOU","1997|NLDS2|HOU":"ATL","1997|WS|CLE":"FLO","1997|WS|FLO":"CLE","1998|ALCS|CLE":"NYA","1998|ALCS|NYA":"CLE","1998|ALDS1|BOS":"CLE","1998|ALDS1|CLE":"BOS","1998|ALDS2|NYA":"TEX","1998|ALDS2|TEX":"NYA","1998|NLCS|ATL":"SDN","1998|NLCS|SDN":"ATL","1998|NLDS1|ATL":"CHN","1998|NLDS1|CHN":"ATL","1998|NLDS2|HOU":"SDN","1998|NLDS2|SDN":"HOU","1998|WS|NYA":"SDN","1998|WS|SDN":"NYA","1999|ALCS|BOS":"NYA","1999|ALCS|NYA":"BOS","1999|ALDS1|BOS":"CLE","1999|ALDS1|CLE":"BOS","1999|ALDS2|NYA":"TEX","1999|ALDS2|TEX":"NYA","1999|NLCS|ATL":"NYN","1999|NLCS|NYN":"ATL","1999|NLDS1|ATL":"HOU","1999|NLDS1|HOU":"ATL","1999|NLDS2|ARI":"NYN","1999|NLDS2|NYN":"ARI","1999|WS|ATL":"NYA","1999|WS|NYA":"ATL","2000|ALCS|NYA":"SEA","2000|ALCS|SEA":"NYA","2000|ALDS1|NYA":"OAK","2000|ALDS1|OAK":"NYA","2000|ALDS2|CHA":"SEA","2000|ALDS2|SEA":"CHA","2000|NLCS|NYN":"SLN","2000|NLCS|SLN":"NYN","2000|NLDS1|ATL":"SLN","2000|NLDS1|SLN":"ATL","2000|NLDS2|NYN":"SFN","2000|NLDS2|SFN":"NYN","2000|WS|NYA":"NYN","2000|WS|NYN":"NYA","2001|ALCS|NYA":"SEA","2001|ALCS|SEA":"NYA","2001|ALDS1|CLE":"SEA","2001|ALDS1|SEA":"CLE","2001|ALDS2|NYA":"OAK","2001|ALDS2|OAK":"NYA","2001|NLCS|ARI":"ATL","2001|NLCS|ATL":"ARI","2001|NLDS1|ATL":"HOU","2001|NLDS1|HOU":"ATL","2001|NLDS2|ARI":"SLN","2001|NLDS2|SLN":"ARI","2001|WS|ARI":"NYA","2001|WS|NYA":"ARI","2002|ALCS|ANA":"MIN","2002|ALCS|MIN":"ANA","2002|ALDS1|ANA":"NYA","2002|ALDS1|NYA":"ANA","2002|ALDS2|MIN":"OAK","2002|ALDS2|OAK":"MIN","2002|NLCS|SFN":"SLN","2002|NLCS|SLN":"SFN","2002|NLDS1|ATL":"SFN","2002|NLDS1|SFN":"ATL","2002|NLDS2|ARI":"SLN","2002|NLDS2|SLN":"ARI","2002|WS|ANA":"SFN","2002|WS|SFN":"ANA","2003|ALCS|BOS":"NYA","2003|ALCS|NYA":"BOS","2003|ALDS1|MIN":"NYA","2003|ALDS1|NYA":"MIN","2003|ALDS2|BOS":"OAK","2003|ALDS2|OAK":"BOS","2003|NLCS|CHN":"FLO","2003|NLCS|FLO":"CHN","2003|NLDS1|FLO":"SFN","2003|NLDS1|SFN":"FLO","2003|NLDS2|ATL":"CHN","2003|NLDS2|CHN":"ATL","2003|WS|FLO":"NYA","2003|WS|NYA":"FLO","2004|ALCS|BOS":"NYA","2004|ALCS|NYA":"BOS","2004|ALDS1|ANA":"BOS","2004|ALDS1|BOS":"ANA","2004|ALDS2|MIN":"NYA","2004|ALDS2|NYA":"MIN","2004|NLCS|HOU":"SLN","2004|NLCS|SLN":"HOU","2004|NLDS1|LAN":"SLN","2004|NLDS1|SLN":"LAN","2004|NLDS2|ATL":"HOU","2004|NLDS2|HOU":"ATL","2004|WS|BOS":"SLN","2004|WS|SLN":"BOS","2005|ALCS|CHA":"LAA","2005|ALCS|LAA":"CHA","2005|ALDS1|BOS":"CHA","2005|ALDS1|CHA":"BOS","2005|ALDS2|LAA":"NYA","2005|ALDS2|NYA":"LAA","2005|NLCS|HOU":"SLN","2005|NLCS|SLN":"HOU","2005|NLDS1|SDN":"SLN","2005|NLDS1|SLN":"SDN","2005|NLDS2|ATL":"HOU","2005|NLDS2|HOU":"ATL","2005|WS|CHA":"HOU","2005|WS|HOU":"CHA","2006|ALCS|DET":"OAK","2006|ALCS|OAK":"DET","2006|ALDS1|DET":"NYA","2006|ALDS1|NYA":"DET","2006|ALDS2|MIN":"OAK","2006|ALDS2|OAK":"MIN","2006|NLCS|NYN":"SLN","2006|NLCS|SLN":"NYN","2006|NLDS1|LAN":"NYN","2006|NLDS1|NYN":"LAN","2006|NLDS2|SDN":"SLN","2006|NLDS2|SLN":"SDN","2006|WS|DET":"SLN","2006|WS|SLN":"DET","2007|ALCS|BOS":"CLE","2007|ALCS|CLE":"BOS","2007|ALDS1|BOS":"LAA","2007|ALDS1|LAA":"BOS","2007|ALDS2|CLE":"NYA","2007|ALDS2|NYA":"CLE","2007|NLCS|ARI":"COL","2007|NLCS|COL":"ARI","2007|NLDS1|ARI":"CHN","2007|NLDS1|CHN":"ARI","2007|NLDS2|COL":"PHI","2007|NLDS2|PHI":"COL","2007|WS|BOS":"COL","2007|WS|COL":"BOS","2008|ALCS|BOS":"TBA","2008|ALCS|TBA":"BOS","2008|ALDS1|BOS":"LAA","2008|ALDS1|LAA":"BOS","2008|ALDS2|CHA":"TBA","2008|ALDS2|TBA":"CHA","2008|NLCS|LAN":"PHI","2008|NLCS|PHI":"LAN","2008|NLDS1|CHN":"LAN","2008|NLDS1|LAN":"CHN","2008|NLDS2|MIL":"PHI","2008|NLDS2|PHI":"MIL","2008|WS|PHI":"TBA","2008|WS|TBA":"PHI","2009|ALCS|LAA":"NYA","2009|ALCS|NYA":"LAA","2009|ALDS1|MIN":"NYA","2009|ALDS1|NYA":"MIN","2009|ALDS2|BOS":"LAA","2009|ALDS2|LAA":"BOS","2009|NLCS|LAN":"PHI","2009|NLCS|PHI":"LAN","2009|NLDS1|LAN":"SLN","2009|NLDS1|SLN":"LAN","2009|NLDS2|COL":"PHI","2009|NLDS2|PHI":"COL","2009|WS|NYA":"PHI","2009|WS|PHI":"NYA","2010|ALCS|NYA":"TEX","2010|ALCS|TEX":"NYA","2010|ALDS1|TBA":"TEX","2010|ALDS1|TEX":"TBA","2010|ALDS2|MIN":"NYA","2010|ALDS2|NYA":"MIN","2010|NLCS|PHI":"SFN","2010|NLCS|SFN":"PHI","2010|NLDS1|CIN":"PHI","2010|NLDS1|PHI":"CIN","2010|NLDS2|ATL":"SFN","2010|NLDS2|SFN":"ATL","2010|WS|SFN":"TEX","2010|WS|TEX":"SFN","2011|ALCS|DET":"TEX","2011|ALCS|TEX":"DET","2011|ALDS1|DET":"NYA","2011|ALDS1|NYA":"DET","2011|ALDS2|TBA":"TEX","2011|ALDS2|TEX":"TBA","2011|NLCS|MIL":"SLN","2011|NLCS|SLN":"MIL","2011|NLDS1|PHI":"SLN","2011|NLDS1|SLN":"PHI","2011|NLDS2|ARI":"MIL","2011|NLDS2|MIL":"ARI","2011|WS|SLN":"TEX","2011|WS|TEX":"SLN","2012|ALCS|DET":"NYA","2012|ALCS|NYA":"DET","2012|ALDS1|BAL":"NYA","2012|ALDS1|NYA":"BAL","2012|ALDS2|DET":"OAK","2012|ALDS2|OAK":"DET","2012|ALWC|BAL":"TEX","2012|ALWC|TEX":"BAL","2012|NLCS|SFN":"SLN","2012|NLCS|SLN":"SFN","2012|NLDS1|SLN":"WAS","2012|NLDS1|WAS":"SLN","2012|NLDS2|CIN":"SFN","2012|NLDS2|SFN":"CIN","2012|NLWC|ATL":"SLN","2012|NLWC|SLN":"ATL","2012|WS|DET":"SFN","2012|WS|SFN":"DET","2013|ALCS|BOS":"DET","2013|ALCS|DET":"BOS","2013|ALDS1|BOS":"TBA","2013|ALDS1|TBA":"BOS","2013|ALDS2|DET":"OAK","2013|ALDS2|OAK":"DET","2013|ALWC|CLE":"TBA","2013|ALWC|TBA":"CLE","2013|NLCS|LAN":"SLN","2013|NLCS|SLN":"LAN","2013|NLDS1|PIT":"SLN","2013|NLDS1|SLN":"PIT","2013|NLDS2|ATL":"LAN","2013|NLDS2|LAN":"ATL","2013|NLWC|CIN":"PIT","2013|NLWC|PIT":"CIN","2013|WS|BOS":"SLN","2013|WS|SLN":"BOS","2014|ALCS|BAL":"KCA","2014|ALCS|KCA":"BAL","2014|ALDS1|KCA":"LAA","2014|ALDS1|LAA":"KCA","2014|ALDS2|BAL":"DET","2014|ALDS2|DET":"BAL","2014|ALWC|KCA":"OAK","2014|ALWC|OAK":"KCA","2014|NLCS|SFN":"SLN","2014|NLCS|SLN":"SFN","2014|NLDS1|SFN":"WAS","2014|NLDS1|WAS":"SFN","2014|NLDS2|LAN":"SLN","2014|NLDS2|SLN":"LAN","2014|NLWC|PIT":"SFN","2014|NLWC|SFN":"PIT","2014|WS|KCA":"SFN","2014|WS|SFN":"KCA","2015|ALCS|KCA":"TOR","2015|ALCS|TOR":"KCA","2015|ALDS1|HOU":"KCA","2015|ALDS1|KCA":"HOU","2015|ALDS2|TEX":"TOR","2015|ALDS2|TOR":"TEX","2015|ALWC|HOU":"NYA","2015|ALWC|NYA":"HOU","2015|NLCS|CHN":"NYN","2015|NLCS|NYN":"CHN","2015|NLDS1|CHN":"SLN","2015|NLDS1|SLN":"CHN","2015|NLDS2|LAN":"NYN","2015|NLDS2|NYN":"LAN","2015|NLWC|CHN":"PIT","2015|NLWC|PIT":"CHN","2015|WS|KCA":"NYN","2015|WS|NYN":"KCA","2016|ALCS|CLE":"TOR","2016|ALCS|TOR":"CLE","2016|ALDS1|TEX":"TOR","2016|ALDS1|TOR":"TEX","2016|ALDS2|BOS":"CLE","2016|ALDS2|CLE":"BOS","2016|ALWC|BAL":"TOR","2016|ALWC|TOR":"BAL","2016|NLCS|CHN":"LAN","2016|NLCS|LAN":"CHN","2016|NLDS1|CHN":"SFN","2016|NLDS1|SFN":"CHN","2016|NLDS2|LAN":"WAS","2016|NLDS2|WAS":"LAN","2016|NLWC|NYN":"SFN","2016|NLWC|SFN":"NYN","2016|WS|CHN":"CLE","2016|WS|CLE":"CHN","2017|ALCS|HOU":"NYA","2017|ALCS|NYA":"HOU","2017|ALDS1|CLE":"NYA","2017|ALDS1|NYA":"CLE","2017|ALDS2|BOS":"HOU","2017|ALDS2|HOU":"BOS","2017|ALWC|MIN":"NYA","2017|ALWC|NYA":"MIN","2017|NLCS|CHN":"LAN","2017|NLCS|LAN":"CHN","2017|NLDS1|ARI":"LAN","2017|NLDS1|LAN":"ARI","2017|NLDS2|CHN":"WAS","2017|NLDS2|WAS":"CHN","2017|NLWC|ARI":"COL","2017|NLWC|COL":"ARI","2017|WS|HOU":"LAN","2017|WS|LAN":"HOU","2018|ALCS|BOS":"HOU","2018|ALCS|HOU":"BOS","2018|ALDS1|BOS":"NYA","2018|ALDS1|NYA":"BOS","2018|ALDS2|CLE":"HOU","2018|ALDS2|HOU":"CLE","2018|ALWC|NYA":"OAK","2018|ALWC|OAK":"NYA","2018|NLCS|LAN":"MIL","2018|NLCS|MIL":"LAN","2018|NLDS1|COL":"MIL","2018|NLDS1|MIL":"COL","2018|NLDS2|ATL":"LAN","2018|NLDS2|LAN":"ATL","2018|NLWC|CHN":"COL","2018|NLWC|COL":"CHN","2018|WS|BOS":"LAN","2018|WS|LAN":"BOS","2019|ALCS|HOU":"NYA","2019|ALCS|NYA":"HOU","2019|ALDS1|HOU":"TBA","2019|ALDS1|TBA":"HOU","2019|ALDS2|MIN":"NYA","2019|ALDS2|NYA":"MIN","2019|ALWC|OAK":"TBA","2019|ALWC|TBA":"OAK","2019|NLCS|SLN":"WAS","2019|NLCS|WAS":"SLN","2019|NLDS1|LAN":"WAS","2019|NLDS1|WAS":"LAN","2019|NLDS2|ATL":"SLN","2019|NLDS2|SLN":"ATL","2019|NLWC|MIL":"WAS","2019|NLWC|WAS":"MIL","2019|WS|HOU":"WAS","2019|WS|WAS":"HOU","2020|ALCS|HOU":"TBA","2020|ALCS|TBA":"HOU","2020|ALDS1|NYA":"TBA","2020|ALDS1|TBA":"NYA","2020|ALDS2|HOU":"OAK","2020|ALDS2|OAK":"HOU","2020|ALWC1|TBA":"TOR","2020|ALWC1|TOR":"TBA","2020|ALWC2|CLE":"NYA","2020|ALWC2|NYA":"CLE","2020|ALWC3|HOU":"MIN","2020|ALWC3|MIN":"HOU","2020|ALWC4|CHA":"OAK","2020|ALWC4|OAK":"CHA","2020|NLCS|ATL":"LAN","2020|NLCS|LAN":"ATL","2020|NLDS1|LAN":"SDN","2020|NLDS1|SDN":"LAN","2020|NLDS2|ATL":"MIA","2020|NLDS2|MIA":"ATL","2020|NLWC1|LAN":"MIL","2020|NLWC1|MIL":"LAN","2020|NLWC2|SDN":"SLN","2020|NLWC2|SLN":"SDN","2020|NLWC3|CHN":"MIA","2020|NLWC3|MIA":"CHN","2020|NLWC4|ATL":"CIN","2020|NLWC4|CIN":"ATL","2020|WS|LAN":"TBA","2020|WS|TBA":"LAN","2021|ALCS|BOS":"HOU","2021|ALCS|HOU":"BOS","2021|ALDS1|CHA":"HOU","2021|ALDS1|HOU":"CHA","2021|ALDS2|BOS":"TBA","2021|ALDS2|TBA":"BOS","2021|ALWC|BOS":"NYA","2021|ALWC|NYA":"BOS","2021|NLCS|ATL":"LAN","2021|NLCS|LAN":"ATL","2021|NLDS1|ATL":"MIL","2021|NLDS1|MIL":"ATL","2021|NLDS2|LAN":"SFN","2021|NLDS2|SFN":"LAN","2021|NLWC|LAN":"SLN","2021|NLWC|SLN":"LAN","2021|WS|ATL":"HOU","2021|WS|HOU":"ATL","2022|ALCS|HOU":"NYA","2022|ALCS|NYA":"HOU","2022|ALDS1|CLE":"NYA","2022|ALDS1|NYA":"CLE","2022|ALDS2|HOU":"SEA","2022|ALDS2|SEA":"HOU","2022|ALWC1|CLE":"TBA","2022|ALWC1|TBA":"CLE","2022|ALWC2|SEA":"TOR","2022|ALWC2|TOR":"SEA","2022|NLCS|PHI":"SDN","2022|NLCS|SDN":"PHI","2022|NLDS1|ATL":"PHI","2022|NLDS1|PHI":"ATL","2022|NLDS2|LAN":"SDN","2022|NLDS2|SDN":"LAN","2022|NLWC1|NYN":"SDN","2022|NLWC1|SDN":"NYN","2022|NLWC2|PHI":"SLN","2022|NLWC2|SLN":"PHI","2022|WS|HOU":"PHI","2022|WS|PHI":"HOU","2023|ALCS|HOU":"TEX","2023|ALCS|TEX":"HOU","2023|ALDS1|BAL":"TEX","2023|ALDS1|TEX":"BAL","2023|ALDS2|HOU":"MIN","2023|ALDS2|MIN":"HOU","2023|ALWC1|TBA":"TEX","2023|ALWC1|TEX":"TBA","2023|ALWC2|MIN":"TOR","2023|ALWC2|TOR":"MIN","2023|NLCS|ARI":"PHI","2023|NLCS|PHI":"ARI","2023|NLDS1|ATL":"PHI","2023|NLDS1|PHI":"ATL","2023|NLDS2|ARI":"LAN","2023|NLDS2|LAN":"ARI","2023|NLWC1|ARI":"MIL","2023|NLWC1|MIL":"ARI","2023|NLWC2|MIA":"PHI","2023|NLWC2|PHI":"MIA","2023|WS|ARI":"TEX","2023|WS|TEX":"ARI","2024|ALCS|CLE":"NYA","2024|ALCS|NYA":"CLE","2024|ALDS1|CLE":"DET","2024|ALDS1|DET":"CLE","2024|ALDS2|KCA":"NYA","2024|ALDS2|NYA":"KCA","2024|ALWC1|DET":"HOU","2024|ALWC1|HOU":"DET","2024|ALWC2|BAL":"KCA","2024|ALWC2|KCA":"BAL","2024|NLCS|LAN":"NYN","2024|NLCS|NYN":"LAN","2024|NLDS1|NYN":"PHI","2024|NLDS1|PHI":"NYN","2024|NLDS2|LAN":"SDN","2024|NLDS2|SDN":"LAN","2024|NLWC1|MIL":"NYN","2024|NLWC1|NYN":"MIL","2024|NLWC2|ATL":"SDN","2024|NLWC2|SDN":"ATL","2024|WS|LAN":"NYA","2024|WS|NYA":"LAN","2025|ALCS|SEA":"TOR","2025|ALCS|TOR":"SEA","2025|ALDS1|NYA":"TOR","2025|ALDS1|TOR":"NYA","2025|ALDS2|DET":"SEA","2025|ALDS2|SEA":"DET","2025|ALWC1|CLE":"DET","2025|ALWC1|DET":"CLE","2025|ALWC2|BOS":"NYA","2025|ALWC2|NYA":"BOS","2025|NLCS|LAN":"MIL","2025|NLCS|MIL":"LAN","2025|NLDS1|CHN":"MIL","2025|NLDS1|MIL":"CHN","2025|NLDS2|LAN":"PHI","2025|NLDS2|PHI":"LAN","2025|NLWC1|CIN":"LAN","2025|NLWC1|LAN":"CIN","2025|NLWC2|CHN":"SDN","2025|NLWC2|SDN":"CHN","2025|WS|LAN":"TOR","2025|WS|TOR":"LAN"}')
-$voteArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'award-voting.zip'))
-$teamCareerArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'career-teams.zip'))
+$voteArchive=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/award-voting.zip')
+$teamCareerArchive=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/career-teams.zip')
 $options=New-Object Windows.Forms.TableLayoutPanel
 $options.AutoSize=$true
 $options.AutoSizeMode='GrowAndShrink'
@@ -1915,7 +1949,7 @@ $details.Text = 'Player bio & honors'
 $details.UseMnemonic = $false
 $details.AutoSize = $true
 $details.Dock = 'Left'
-$bioExtras = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bio-extras.json')))
+$bioExtras = $json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/bio-extras.json')))
 $familyCredit = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Retrosheet-credit.txt') -TotalCount 1)
 function Get-BaseballFamily($id,$limit) {
     foreach ($link in $bioExtras.family[$id]) {
@@ -2158,7 +2192,7 @@ foreach ($tab in $buttons.Values) {
     $tab.Padding=[Windows.Forms.Padding]::new(10,5,10,7)
     $tab.Margin=[Windows.Forms.Padding]::new(2)
 }
-$milestones = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'milestones.zip'))
+$milestones = Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/milestones.zip')
 $grid.Add_CellContentClick({
     param($sender,$eventArgs)
     if ($script:mode -ne 'milestones' -or $eventArgs.RowIndex -lt 0 -or $eventArgs.ColumnIndex -ne 1) { return }
@@ -2452,7 +2486,7 @@ $grid.Add_RowPostPaint({
     }
 })
 
-$fieldExtras=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'field-extras.json')))
+$fieldExtras=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/field-extras.json')))
 function Set-CatcherTotals($gridRow,$records) {
     if (!$records.Count) {
         $gridRow.Cells['CS%'].Value=$null
@@ -2858,7 +2892,7 @@ function Get-EqualWorkRate($row,$key,$volume,$factor) {
     return '—'
 }
 $replayTables = @{}
-$historicalColumns=@{batting=((Read-Entry 'columns') -split '[|]'); pitching=((Read-Entry 'pitch-columns') -split '[|]')}
+$historicalColumns=@{batting=((Read-Startup125 'columns') -split '[|]'); pitching=((Read-Startup125 'pitch-columns') -split '[|]')}
 function Get-ComparisonOuts($ip) {
     if ([string]$ip -match '^(\d+)(?:\.([012]))?$') { return 3*[int]$Matches[1]+[int]$Matches[2] }
 }
@@ -3379,8 +3413,8 @@ function Format-BioDate($value) {
     }
     return $value
 }
-$bioArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'bio-notes.zip'))
-$summaryArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'rank-summaries.zip'))
+$bioArchive=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/bio-notes.zip')
+$summaryArchive=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/rank-summaries.zip')
 $warLine=New-Object Windows.Forms.Label
 $warLine.Font=$bioLabelFont
 $warLine.BackColor=$script:theme19.History
@@ -3392,7 +3426,7 @@ $leagueSummary.BackColor=$seasonHighlight.BackColor
 $leagueSummary.Visible=$false
 # Stories describe actual seasons, independently of replay mode and career scope.
 $script:storyBook220=$null
-try { $script:storyBook220=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'season-stories.zip')) }
+try { $script:storyBook220=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/season-stories.zip') }
 catch { Write-Warning 'Season stories unavailable. Using the original profile.' }
 function Get-SeasonStory220($book,$parser,[string]$entryName,[int]$seasonYear) {
     if (!$book -or !$entryName) { return }
@@ -3415,7 +3449,7 @@ function Get-SeasonStory220($book,$parser,[string]$entryName,[int]$seasonYear) {
         }
     } catch { return }
 }
-$highlightArchive=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'season-highlights.zip'))
+$highlightArchive=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/season-highlights.zip')
 
 
 $bioArea=New-Object Windows.Forms.Panel
@@ -5764,6 +5798,7 @@ function Clear-Card($message) {
     $script:trend293=$null
     $script:targets292=$null
     $script:progress290=$null
+    $script:pending122=$null
     $script:war2102=$null
     $script:splitContext285=$null
     $txPanel.Visible=$false
@@ -5849,6 +5884,46 @@ function Get-Senior276($name276,$year276,$index276) {
     if ($other276.Count -eq 1) { return ,$other276[0] }
 }
 
+# Prepare the existing roster index on an isolated runspace. Never wait for it on a card lookup.
+function Start-Roster126 {
+    if ($script:rosterJob126 -or $script:recordStamp -or $script:rosterAttempt126) { return }
+    $worker126=$null
+    try {
+        $dir126=Read-ApcSeason $script:apcRoot
+        if (!$dir126 -or ![IO.File]::Exists([IO.Path]::Combine($dir126,'BBPLAYER'))) { return }
+        $script:rosterAttempt126=$true
+        $source126='param($folder126); $ErrorActionPreference="Stop"'+"`n"
+        foreach ($fn126 in 'Convert-NameKey','Get-PlayerYears') {
+            $source126+="function $fn126 {`n$((Get-Command $fn126).Definition)`n}`n"
+        }
+        $worker126=[PowerShell]::Create()
+        [void]$worker126.AddScript($source126+'[void](Get-PlayerYears $folder126 ""); @{Stamp=$script:recordStamp;Bytes=$script:replayBytes;Names=$script:recordYears}').AddArgument($dir126)
+        $script:rosterJob126=@{Worker=$worker126;Handle=$worker126.BeginInvoke()}
+        Write-LoadTime 'Roster preparation started'
+    } catch {
+        if ($worker126) { $worker126.Dispose() }
+        Write-Verbose 'Roster preparation deferred'
+    }
+}
+function Receive-Roster126 {
+    $job126=$script:rosterJob126
+    if (!$job126 -or !$job126.Handle.IsCompleted) { return }
+    $script:rosterJob126=$null
+    try {
+        $result126=$job126.Worker.EndInvoke($job126.Handle)
+        if ($script:recordStamp -or $job126.Worker.HadErrors -or $result126.Count -ne 1) { return }
+        $row126=$result126[0]
+        $dir126=Read-ApcSeason $script:apcRoot
+        $file126=[IO.FileInfo]::new([IO.Path]::Combine($dir126,'BBPLAYER'))
+        if (!$file126.Exists -or $row126.Stamp -ne "$($file126.FullName)|$($file126.Length)|$($file126.LastWriteTimeUtc.Ticks)") { return }
+        $script:replayBytes=$row126.Bytes
+        $script:recordYears=$row126.Names
+        $script:recordStamp=$row126.Stamp
+        Write-LoadTime 'Roster index ready'
+    } catch { Write-Verbose 'Using on-demand roster lookup' }
+    finally { $job126.Worker.Dispose() }
+}
+
 function Get-PlayerYears($folder,$key) {
     $file = Get-Item -LiteralPath (Join-Path $folder 'BBPLAYER') -ErrorAction Stop
     $stamp = "$($file.FullName)|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)"
@@ -5907,9 +5982,15 @@ function Find-Roster273([byte[]]$data273,$numbers273,[string]$label273) {
 function Get-ReplayRecord($folder,$numbers,$roster) {
     if ($numbers.Count -eq 1) { return [int]$numbers[0] }
     if (!$numbers.Count -or !$roster) { return }
-    $teams=[IO.File]::ReadAllBytes((Join-Path $folder 'Teamdata'))
+    $teamFile126=[IO.FileInfo]::new([IO.Path]::Combine($folder,'Teamdata'))
+    $match126="$($teamFile126.FullName)|$($teamFile126.Length)|$($teamFile126.LastWriteTimeUtc.Ticks)|$($numbers -join ',')|$roster"
+    if ($null -ne $teamMatches126 -and $teamMatches126.ContainsKey($match126)) { return $teamMatches126[$match126] }
+    $teams=[IO.File]::ReadAllBytes($teamFile126.FullName)
     $found=@(Find-Roster273 $teams $numbers $roster)
-    if ($found.Count -eq 1) { return [int]$found[0] }
+    if ($found.Count -eq 1) {
+        if ($null -ne $teamMatches126) { $teamMatches126[$match126]=[int]$found[0] }
+        return [int]$found[0]
+    }
 }
 function Find-Season273($records273,$bytes273,$kind273,$text273) {
     $parts273=@($text273 -split '[|]')
@@ -6107,11 +6188,49 @@ function Get-DisplayRows($rows,[bool]$fielding) {
         }
     }
 }
+function Update-VisibleWins122($stamp122) {
+    $pending=$script:pending122
+    $script:pending122=$null
+    if (!$pending -or !$replay.Checked -or $pending.Key -ne $script:lastKey -or
+        $pending.Mode -ne $script:mode -or ![object]::ReferenceEquals($pending.Ctx,$script:war2102)) { return }
+    if ($pending.Stamp -ne $stamp122 -or (Get-AuditStamp295 $pending.Dir) -ne $stamp122) {
+        $script:lastKey=''
+        return
+    }
+    $ctx122=$pending.Ctx
+    Set-ReplayWins2104 $ctx122 $pending.Dir $stamp122 $pending.Saved $pending.Records $pending.Fields
+    if ($script:heat198 -gt 0 -and !$byTeam.Checked -and $script:mode -in 'batting','pitching' -and $grid.Columns.Contains('bWAR')) {
+        foreach ($r122 in $grid.Rows) {
+            if ($r122.DefaultCellStyle.BackColor -ne $script:theme19.Replay) { continue }
+            $c122=$r122.Cells['bWAR']
+            if ($null -eq $c122.Value) { continue }
+            $v122=[double]$c122.Value
+            $tier122=if ($v122 -lt 0) {0} elseif ($v122 -lt 2) {1} elseif ($v122 -lt 5) {2} elseif ($v122 -lt 8) {3} else {4}
+            $c122.Style.BackColor=$script:strong198[$tier122]
+            $c122.Style.Font=$script:statBoldFont
+        }
+    }
+    $p122=$pending.Pace
+    if ($p122) {
+        $values122=Get-Values2104 $script:mode $ctx122.Stats $ctx122.Parts $ctx122.Records $script:cached2104.Model
+        $ctx122.Pace2106=Get-Pace2106 $values122.bWAR $p122.Played $p122.Length $p122.Known $p122.Year $p122.Actual $p122.Rows $p122.Headers
+        if ($ctx122.Pace2106 -and $pending.Selection) {
+            $prev122=$insightLine.Tag
+            $lines122=@()
+            if ($prev122 -and $prev122.Selection -eq $pending.Selection) { $lines122=@($prev122.Lines) }
+            $lines122+=@{Topic='warPace';Text=$ctx122.Pace2106.Text}
+            $insightLine.Tag=New-InsightState242 $pending.Selection $lines122 $prev122 $pending.Source
+            Show-Insight242
+        }
+    }
+    Write-LoadTime 'WAR cells updated'
+}
+
 function Set-ReplayWins2104($ctx,$dir,$snapshot,$saved,$records,$fieldIds) {
     if (!$ctx -or !$snapshot -or !$replay.Checked) { return }
     $file=[IO.FileInfo]::new([IO.Path]::Combine($dir,'BBPLAYER'))
     if ($ctx.Stamp -ne "$($file.FullName)|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)") { return }
-    $model=Get-Model2104 $dir $snapshot
+    $model=Request-CardModel $dir $snapshot
     if (!$model.Ready) { return }
     $byClub=@{}
     if ($ctx.Defense) {
@@ -6195,7 +6314,7 @@ function Get-ReplayStats($bytes,$number,$mode) {
     return $s
 }
 
-$rankArchive = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'league-ranks.zip'))
+$rankArchive = Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/league-ranks.zip')
 function Read-Peer264($archive264,$key264,$decoder264) {
     $item264=$archive264.GetEntry($key264)
     if (!$item264) { return }
@@ -6236,7 +6355,7 @@ function Add-Peer264($cells264,$records264,$limits264,$group264,$mode264) {
     }
 }
 
-$peerBook264=[IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'percentiles.zip'))
+$peerBook264=Open-BufferedArchive (Join-Path $PSScriptRoot '../Data/percentiles.zip')
 $peerLimits264=@{}
 foreach ($kind264 in 'batting','pitching') {
     $peerLimits264[$kind264]=Read-Peer264 $peerBook264 $kind264 $json
@@ -6355,6 +6474,7 @@ function Convert-LiveReplayRow($text,$mode) {
     }
     return $stats
 }
+if (!('CardOverlap' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -6379,6 +6499,7 @@ public static class CardOverlap {
     }
 }
 '@
+}
 function Read-UncoveredIdentity {
     if ($script:peekToken -eq $windowToken -or !$form.Visible -or $form.Opacity -eq 0 -or
         ![CardOverlap]::Covers($form.Handle,[IntPtr]$cardWindow.Current.NativeWindowHandle)) { return }
@@ -6852,9 +6973,35 @@ function Set-Rates272($cells272,$r272,$mode272,$sf272) {
     }
 }
 
+function Update-Source125($status125,$held125,$live125) {
+    $state125=$script:caption125
+    if (!$state125 -or $state125.Status -eq $status125) { return }
+    $old125=$state125.Label
+    $new125=$state125.Base
+    $new125+=if ($held125 -and $state125.Record) { ' · Last verified APC row' } elseif ($live125 -and $state125.Record) { ' · Live APC card' } else { " · Saved season file · $script:readStatus" }
+    if ($new125 -ne $old125) {
+        if ($replayTitle.Text -eq $old125) { $replayTitle.Text=$new125 }
+        foreach ($control125 in @($replayTitle,$state125.Row,$sampleParts[0],$sampleParts[2],$insightLine)) {
+            if (!$control125) { continue }
+            $tip125=$seasonTips.GetToolTip($control125)
+            if ($tip125 -and $tip125.Contains($old125)) {
+                $seasonTips.SetToolTip($control125,$tip125.Replace($old125,$new125))
+            }
+        }
+        if ($insightLine.Tag.Source) { $insightLine.Tag.Source=$insightLine.Tag.Source.Replace($old125,$new125) }
+        if ($script:pending122.Source) { $script:pending122.Source=$script:pending122.Source.Replace($old125,$new125) }
+        $state125.Label=$new125
+        Write-LoadTime 'Source caption updated in place'
+    }
+    $state125.Status=$status125
+}
+
 function Update-Card {
+    # Local to this refresh, including nested calls to Get-ReplayRecord.
+    $teamMatches126=@{}
+    Receive-Roster126
     $game = @(Get-Process -Name Baseball2026,Baseball2027 -ErrorAction SilentlyContinue)
-    if ($game.Count -ne 1) { Clear-Card 'Open one APC Baseball session (2026 or 2027)'; return }
+    if ($game.Count -ne 1) { if ($timer.Interval -ne 1200) { $timer.Interval=1200 }; Clear-Card 'Open one APC Baseball session (2026 or 2027)'; return }
     if (!$script:apcRoot) {
         if ([DateTime]::UtcNow -ge $script:nextFolderCheck) {
             $prompt = !$script:folderPrompted
@@ -6866,6 +7013,7 @@ function Update-Card {
         }
         if (!$script:apcRoot) { Clear-Card 'Open your league or choose Settings > Locate APC Data Folder'; return }
     }
+    $poll122=$script:loadClock.ElapsedMilliseconds
     $root = [Windows.Automation.AutomationElement]::RootElement
     $pf = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$game[0].Id)
     $wf = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Window)
@@ -6876,11 +7024,21 @@ function Update-Card {
         }
     })
     $players = @($titles | ForEach-Object { if ($_ -match '^(.+?) Statistics and Ratings$') { $Matches[1] } })
+    if ($players.Count -eq 0) {
+        if ($timer.Interval -ne 550) { $timer.Interval=550 }
+    } elseif ($timer.Interval -ne 1200) { $timer.Interval=1200 }
+    if (!$players.Count -and !$script:firstPlayerPlaced) {
+        Start-Roster126
+        if (!$script:books123.Count) { Start-IdleReplay124 }
+    }
     if ($players.Count -ne 1) { $script:peekSelection=''; $script:placedCard=''; Clear-Card 'Open one APC player card'; return }
+    $warm123.Stop()
+    Write-LoadTime 'Player detected'
     $player = $players[0]
     $folder = Read-ApcSeason $script:apcRoot
     $nameKey = Convert-NameKey $player
     $years = @(Get-PlayerYears $folder $nameKey)
+    Write-LoadTime 'First roster lookup complete'
     if (!$years.Count) { Clear-Card "No player-season record found for $player"; return }
     $windowToken="$($game[0].Id)|$folder|$nameKey|$($cardWindow.GetRuntimeId() -join '.')"
     $foreground=[CardOverlap]::GetForegroundWindow()
@@ -7150,7 +7308,7 @@ function Update-Card {
         if ($numbers.Count -ne 1) { Clear-Card $lookupFailure; return }
         $number=$numbers[0]
         if (!$script:legalAliases) {
-            $script:legalAliases=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'historical-aliases.json')))
+            $script:legalAliases=$json.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Data/historical-aliases.json')))
         }
         $keyForAlias="$year|$nameKey"
         $candidates=$script:legalAliases[$keyForAlias]
@@ -7323,12 +7481,17 @@ function Update-Card {
     }
     $projectionStamp = if ($replay.Checked) { Get-ProjectionStamp $folder }
     $stamp2104=if ($folder -and $replay.Checked -and $script:mode -in 'batting','fielding','pitching') { Get-AuditStamp295 $folder }
-    $key = "$stamp2104|$($historical220.Checked)|$projectionStamp|$script:discipline|$script:logPitch283|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$script:readStatus|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
+    $status123=if ($heldStats) { 'held' } elseif ($liveStats) { 'live' } else { $script:readStatus }
+    $key = "$stamp2104|$($historical220.Checked)|$projectionStamp|$script:discipline|$script:logPitch283|$($byTeam.Checked)|$($replayOnly.Checked)|$($showUniform.Checked)|$($showStory.Checked)|$($showNick.Checked)|$($showTitles213.Checked)|$($art215.Checked)|$liveText|$($outsFile.LastWriteTimeUtc.Ticks)|$identity|$script:cardJersey|$script:mode|$($scope.Checked)|$($replay.Checked)|$script:recordStamp|$recordView"
     $script:waitingWindow=''
     $grid.ColumnHeadersVisible=$true
     $placementKey="$windowToken|$identity|$recordView"
     $placeCard=$placementKey -ne $script:placedCard
-    if (!$placeCard -and $key -eq $script:lastKey) { return }
+    if (!$placeCard -and $key -eq $script:lastKey) {
+        Update-Source125 $status123 $heldStats $liveStats
+        return
+    }
+    $script:caption125=$null
     $viewToken="$identity|$windowToken|$script:mode|$script:discipline|$script:logPitch283|$($byTeam.Checked)|$($scope.Checked)|$($replayOnly.Checked)|$($replay.Checked)"
     $restoreView=$script:gridReady -and $script:lastGridView -eq $viewToken
     $previousTop=$grid.FirstDisplayedScrollingRowIndex
@@ -7340,12 +7503,36 @@ function Update-Card {
     $script:trend293=$null
     $script:targets292=$null
     $script:progress290=$null
+    $script:pending122=$null
     $script:war2102=$null
     $script:splitContext285=$null
     $txPanel.Visible=$false
     $grid.Visible=$true
     if ($null -ne $script:heatLegend198) { $heatLegend198.Visible=$false }
     $script:statView=$null
+    if ($script:count122 -lt 3) {
+        $marks123=@{window=$windowToken;identity=$identity;view=$recordView;mode=$script:mode;jersey=$script:cardJersey;source=$status123;live=$liveText;save=$stamp2104;projection=$projectionStamp}
+        $why123=if (!$script:marks123) { 'initial' } else {
+            @($marks123.Keys | Where-Object { $marks123[$_] -ne $script:marks123[$_] }) -join ','
+        }
+        if (!$why123) { $why123='layout or invalidation' }
+        $script:marks123=$marks123
+        Write-LoadTime "Card $($script:count122+1) reason $why123"
+    }
+    $script:count122++
+    $stage122=if ($script:count122 -le 3) { "Card $script:count122" }
+    if ($stage122) { Write-LoadTime "$stage122 identity resolved (poll began $poll122 ms)" }
+    $pace122=$null
+    $source122=$null
+    $selection242=$null
+    $batch122=$script:mode -in 'batting','pitching','fielding'
+    if ($batch122) {
+        $oldCols122=$grid.AutoSizeColumnsMode
+        $oldRows122=$grid.AutoSizeRowsMode
+        $grid.AutoSizeRowsMode='None'
+        $grid.AutoSizeColumnsMode='None'
+    }
+    try {
     $grid.Rows.Clear()
     $grid.DefaultCellStyle.Font=$script:statBodyFont
     $grid.DefaultCellStyle.Padding=[Windows.Forms.Padding]::new(5,4,5,4)
@@ -7783,6 +7970,7 @@ function Update-Card {
     $honors.Visible=($awardCounts.Count -gt 0 -or $seasonNames.Count -gt 0)
     $honors.ResumeLayout()
     Show-NumberHistory $id $limit
+    if ($stage122) { Write-LoadTime "$stage122 header loaded" }
     $cardRows = $json.DeserializeObject((Read-Entry $entry))
     $tipLeagues=@($(foreach ($tipRow in $cardRows) {
         if ($tipRow[0] -eq $year -and $tipRow[2] -ne 'Total' -and $tipRow[3]) { [string]$tipRow[3] }
@@ -7927,7 +8115,9 @@ function Update-Card {
                 } else {
                     $replayTitle.Text = if ($headerClub) { "$year Replay · $($teamNames["$year|$headerClub"])" } else { "$year Replay" }
                     if ($replayMode) {
+                        $base125=$replayTitle.Text
                         $replayTitle.Text += if ($heldStats -and $number) { ' · Last verified APC row' } elseif ($liveStats -and $number) { ' · Live APC card' } else { " · Saved season file · $script:readStatus" }
+                        $script:caption125=@{Base=$base125;Label=$replayTitle.Text;Status=$status123;Record=$number;Row=$replayTables[$script:mode].RowLabels[0]}
                     }
                 }
                 $t = $replayTables[$script:mode]
@@ -7942,7 +8132,8 @@ function Update-Card {
                 if ($ctx2106 -and $scheduleKnown -and $teamGames -gt 0 -and $savedProjection.G -le $teamGames -and
                     $sameStint.Count -eq 1 -and ($seasonTeams.Count -eq 1 -or $combine2912) -and !$nameCollision -and !$initialFallback) {
                     try {
-                        $model2106=Get-Model2104 $folder $stamp2104
+                        $pace122=@{Played=$teamGames;Length=$seasonGames;Known=$scheduleKnown;Year=$year;Actual=$actualStats.bWAR;Rows=$cardRows;Headers=$headers}
+                        $model2106=Request-CardModel $folder $stamp2104
                         $vals2106=Get-Values2104 $script:mode $ctx2106.Stats $ctx2106.Parts $ctx2106.Records $model2106
                         $ctx2106.Snapshot2106=$stamp2104
                         $ctx2106.Pace2106=Get-Pace2106 $vals2106.bWAR $teamGames $seasonGames $scheduleKnown $year $actualStats.bWAR $cardRows $headers
@@ -8080,7 +8271,8 @@ function Update-Card {
                             if ($extra242.Rate) { $items242+=@{Topic='rate';Text=$extra242.Rate} }
                             if ($ctx2106.Pace2106) { $items242+=@{Topic='warPace';Text=$ctx2106.Pace2106.Text} }
                             $selection242="$identity|$script:mode|$replayTeam|$projectionRecord"
-                            $insightLine.Tag=New-InsightState242 $selection242 $items242 $insightLine.Tag ($sourceCaption+[Environment]::NewLine+$projectionTip)
+                            $source122=($sourceCaption+[Environment]::NewLine+$projectionTip)
+                            $insightLine.Tag=New-InsightState242 $selection242 $items242 $insightLine.Tag $source122
                             Show-Insight242
                         } catch { Write-Warning ("Replay insight unavailable - "+$_.Exception.Message) }
                     }
@@ -8088,6 +8280,7 @@ function Update-Card {
                 Resize-ReplayBoard12
         }
     }
+    if ($stage122) { Write-LoadTime "$stage122 replay board ready" }
     $fieldIds2103=@{}
     $fieldRows = @{}
     if ($script:mode -in 'fielding','batting','pitching') {
@@ -8702,11 +8895,19 @@ function Update-Card {
     }
     if ($script:mode -in 'batting','pitching','fielding','postseason') {
         $focusRow=if ($activeRow -ge 0 -and $activeRow -lt $grid.Rows.Count) { $grid.Rows[$activeRow] }
+        if ($stage122) { Write-LoadTime "$stage122 rows added" }
         Initialize-StatRows $year
         Initialize-StatLayout
         $layoutButton.Visible=$true
         if ($null -ne $focusRow) { $activeRow=$focusRow.Index }
     }
+    } finally {
+        if ($batch122) {
+            $grid.AutoSizeColumnsMode=$oldCols122
+            $grid.AutoSizeRowsMode=$oldRows122
+        }
+    }
+    if ($stage122) { Write-LoadTime "$stage122 grid sized" }
     # Reapply the initial placement once after the first successful lookup.
     if (!$script:firstPlayerPlaced -and $form.WindowState -ne 'Minimized') {
         $targetDisplay=[Windows.Forms.Screen]::FromControl($form)
@@ -8739,33 +8940,38 @@ function Update-Card {
             $grid.RefreshTools()
         })
     }
+    if ($stage122) { Write-LoadTime "$stage122 placement complete" }
     # Size new cards for the expanded view so restoring the header still leaves room for the grid.
     $measureExpanded=$placeCard -and $script:compactCard -and !$script:focusCard -and $form.WindowState -eq 'Normal'
     if ($measureExpanded) { Set-CardDisplay $false } else { Set-CardDisplay $script:compactCard }
+    $measuredWidth126=$headerText.ClientSize.Width
     Resize-CardHeader
     $grid.CurrentCell = $null
     $grid.ClearSelection()
     if ($script:mode -ne 'game logs') {
-        $grid.AutoResizeColumns()
-        $grid.AutoResizeRows()
+        # Restoring AllCells after the batch already measures the full grid.
+        if (!$batch122 -or $grid.AutoSizeColumnsMode -ne 'AllCells') { $grid.AutoResizeColumns() }
+        if (!$batch122 -or $grid.AutoSizeRowsMode -ne 'AllCells') { $grid.AutoResizeRows() }
     }
-    $bounds = [Windows.Forms.Screen]::FromControl($form).WorkingArea
-    if ($placeCard -and $cardWindow.Current.NativeWindowHandle) {
-        $bounds = [Windows.Forms.Screen]::FromHandle([IntPtr]$cardWindow.Current.NativeWindowHandle).WorkingArea
-    }
-    $contentWidth = $grid.Columns.GetColumnsWidth([Windows.Forms.DataGridViewElementStates]::Visible) + 28
-    $contentWidth = [Math]::Max($contentWidth, [Math]::Max($bio.PreferredWidth + $actions.PreferredSize.Width + [int]$portrait.Visible * $portrait.Width + [int]$uniform.Visible * $uniform.Width + [int]$logo.Visible * $logo.Width + 48, $nav.PreferredSize.Width + 32))
-    $headerSides = [int]$portrait.Visible * $portrait.Width + [int]$uniform.Visible * $uniform.Width + [int]$logo.Visible * $logo.Width + 40
-    $contentWidth = [Math]::Max($contentWidth,$status.PreferredWidth + $script:seasonIconCount*($seasonIconSide+6) + 8 + [int]$positionBadge.Visible * $positionBadge.Width + [int]$numberLabel.Visible * $numberLabel.Width + $headerSides)
-    if ($live.Visible) { $contentWidth = [Math]::Max($contentWidth,$replayMinWidth + 20) }
-
     if ($placeCard -and !$script:focusCard -and $form.WindowState -eq 'Normal') {
+        $bounds = [Windows.Forms.Screen]::FromControl($form).WorkingArea
+        if ($placeCard -and $cardWindow.Current.NativeWindowHandle) {
+            $bounds = [Windows.Forms.Screen]::FromHandle([IntPtr]$cardWindow.Current.NativeWindowHandle).WorkingArea
+        }
+        $contentWidth = $grid.Columns.GetColumnsWidth([Windows.Forms.DataGridViewElementStates]::Visible) + 28
+        $contentWidth = [Math]::Max($contentWidth, [Math]::Max($bio.PreferredWidth + $actions.PreferredSize.Width + [int]$portrait.Visible * $portrait.Width + [int]$uniform.Visible * $uniform.Width + [int]$logo.Visible * $logo.Width + 48, $nav.PreferredSize.Width + 32))
+        $headerSides = [int]$portrait.Visible * $portrait.Width + [int]$uniform.Visible * $uniform.Width + [int]$logo.Visible * $logo.Width + 40
+        $contentWidth = [Math]::Max($contentWidth,$status.PreferredWidth + $script:seasonIconCount*($seasonIconSide+6) + 8 + [int]$positionBadge.Visible * $positionBadge.Width + [int]$numberLabel.Visible * $numberLabel.Width + $headerSides)
+        if ($live.Visible) { $contentWidth = [Math]::Max($contentWidth,$replayMinWidth + 20) }
+    
         $targetWidth=[int][Math]::Min($bounds.Width * 0.96,$contentWidth)
         $form.ClientSize=[Drawing.Size]::new($targetWidth,$form.ClientSize.Height)
     }
     $header.PerformLayout()
-    Resize-CardHeader
-    $header.PerformLayout()
+    if ($form.WindowState -ne 'Maximized' -or $headerText.ClientSize.Width -ne $measuredWidth126) {
+        Resize-CardHeader
+        $header.PerformLayout()
+    }
     if ($placeCard -and !$script:focusCard -and $form.WindowState -eq 'Normal') {
         # Measure the rendered rows at their fitted width. Account for window
         # chrome separately because WorkingArea describes the outer window.
@@ -8812,6 +9018,10 @@ function Update-Card {
     if ($script:mode -eq "transactions") { Show-Timeline210 }
     $script:verifiedWindow=$windowToken
     $script:lastKey = $key
+    if ($stage122) { Write-LoadTime "$stage122 populated" }
+    if ($script:war2102 -and $stamp2104 -and $script:warJob121 -and $key) {
+        $script:pending122=@{Key=$key;Ctx=$script:war2102;Dir=$folder;Stamp=$stamp2104;Saved=$savedRows2104;Records=$projectionRecords;Fields=$fieldIds2103;Pace=$pace122;Selection=$selection242;Source=$source122;Mode=$script:mode}
+    }
 }
 function Set-Dialog19($root19) {
     if (!$script:dark19) { return }
@@ -9054,9 +9264,31 @@ function Show-Appearance19 {
     finally { $prefs19.Dispose(); $timer.Start() }
 }
 if ($script:appearance191 -in 'TeamLight','TeamDark') { Sync-Club191 } elseif ($script:dark19) { Set-CardColors19 }
+$startup125.Dispose()
+Write-LoadTime 'Window built'
+$tables124=Finish-Lookups124 $task124 $inputs124 $json
+$index=$tables124.names
+$bios=$tables124.bio
+$script:playerLinks254=$tables124.links
+$jerseys=$tables124.numbers
+$tables124=$task124=$inputs124=$parser124=$null
+Write-LoadTime 'Lookups ready'
+# Only touch the archives on the WinForms thread, one directory per idle tick.
+$script:books123=[Collections.Queue]::new()
+foreach ($zip123 in @($profiles,$honorArchive,$teamCareerArchive,$summaryArchive,$highlightArchive,$bioArchive,$script:storyBook220,$post,$rankArchive,$peerBook264)) {
+    if ($zip123) { $script:books123.Enqueue($zip123) }
+}
+$warm123=New-Object Windows.Forms.Timer
+$warm123.Interval=180
+$warm123.Add_Tick({
+    if ($script:books123.Count) {
+        try { $book123=$script:books123.Dequeue(); [void]$book123.Entries.Count } catch { Write-LoadTime 'Index warmup incomplete' }
+    }
+    if (!$script:books123.Count) { $warm123.Stop(); Write-LoadTime 'Indexes warmed' }
+})
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 1200
-$timer.Add_Tick({ try { Update-Card } catch { Clear-Card "Waiting for APC: $($_.Exception.Message)" } })
+$timer.Add_Tick({ try { Receive-CardModel; Update-Card } catch { Clear-Card "Waiting for APC: $($_.Exception.Message)" } })
 # Maximize only after Windows creates and shows the native window.
 $script:firstPlayerPlaced=$false
 $form.Opacity=0
@@ -9064,10 +9296,20 @@ $form.Add_Shown({
     try {
         $form.WindowState='Maximized'
         $form.PerformLayout()
+        $screen123=[Windows.Forms.Screen]::FromControl($form).WorkingArea
+        if ($form.Width -lt 0.94*$screen123.Width -or $form.Height -lt 0.94*$screen123.Height) {
+            $form.WindowState='Normal'
+            $form.Bounds=$screen123
+            $form.WindowState='Maximized'
+            $form.PerformLayout()
+        }
         $form.Opacity=1
+        $form.Refresh()
+        Write-LoadTime 'Window shown'
+        $warm123.Start()
         Update-Card
     } catch { Clear-Card "Waiting for APC: $($_.Exception.Message)" }
     finally { $form.Opacity=1; $timer.Start() }
 })
 [Windows.Forms.Application]::AddMessageFilter($script:navDriver)
-try { [void]$form.ShowDialog() } finally { Close-BattingCache282; [Windows.Forms.Application]::RemoveMessageFilter($script:navDriver); Clear-Portrait; Clear-Brand; $timer.Dispose(); $cardHints.Dispose(); foreach ($code215 in $tiles215.Keys) { $awardControls[$labels213[$code215]].Icon.Image=$letters215[$code215] }; foreach ($pic215 in $images215.Values) { $pic215.Dispose() }; foreach ($badge in $awardControls.Values) { $badge.Icon.Image.Dispose() }; $bioArchive.Dispose(); if ($script:storyBook220) { $script:storyBook220.Dispose() }; $highlightArchive.Dispose(); $summaryArchive.Dispose(); $peerBook264.Dispose(); $rankArchive.Dispose(); $history.Dispose(); $profiles.Dispose(); $honorArchive.Dispose(); $txArchive.Dispose(); $milestones.Dispose(); $post.Dispose(); $voteArchive.Dispose(); $teamCareerArchive.Dispose(); $form.Dispose(); foreach ($font271 in $script:fonts271.Values) { $font271.Dispose() }; foreach ($pair in $script:zoomFonts.Values) { foreach ($fontItem in $pair) { $fontItem.Dispose() } } }
+try { [void]$form.ShowDialog() } finally { $warm123.Dispose(); if ($script:rosterJob126) { $script:rosterJob126.Worker.Dispose() }; if ($script:warJob121) { $script:warJob121.PS.Dispose() }; Close-BattingCache282; [Windows.Forms.Application]::RemoveMessageFilter($script:navDriver); Clear-Portrait; Clear-Brand; $timer.Dispose(); $cardHints.Dispose(); foreach ($code215 in $tiles215.Keys) { $awardControls[$labels213[$code215]].Icon.Image=$letters215[$code215] }; foreach ($pic215 in $images215.Values) { $pic215.Dispose() }; foreach ($badge in $awardControls.Values) { $badge.Icon.Image.Dispose() }; $bioArchive.Dispose(); if ($script:storyBook220) { $script:storyBook220.Dispose() }; $highlightArchive.Dispose(); $summaryArchive.Dispose(); $peerBook264.Dispose(); $rankArchive.Dispose(); $history.Dispose(); $profiles.Dispose(); $honorArchive.Dispose(); $txArchive.Dispose(); $milestones.Dispose(); $post.Dispose(); $voteArchive.Dispose(); $teamCareerArchive.Dispose(); $form.Dispose(); foreach ($font271 in $script:fonts271.Values) { $font271.Dispose() }; foreach ($pair in $script:zoomFonts.Values) { foreach ($fontItem in $pair) { $fontItem.Dispose() } } }
